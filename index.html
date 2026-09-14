@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stock Furgoneta</title>
+    
+    <!-- Configuración para PWA e instalación en móviles -->
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="StockFurgo">
+    
+    <!-- Manifest PWA integrado directamente -->
+    <link rel="manifest" href='data:application/manifest+json,{"name":"Stock Furgoneta","short_name":"StockFurgo","start_url":".","display":"standalone","background_color":"#0f172a","theme_color":"#0f172a","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/3063/3063822.png","sizes":"512x512","type":"image/png"}]}'>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .touch-btn {
+            touch-action: manipulation;
+            user-select: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-16 text-slate-800">
+
+    <!-- Modal: Login -->
+    <div id="login-screen" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-5 border border-slate-100">
+            <div class="text-center space-y-2">
+                <div class="w-14 h-14 bg-indigo-600 text-white rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-truck-ramp-box text-2xl"></i>
+                </div>
+                <h2 class="text-xl font-bold text-slate-800">Stock Furgoneta</h2>
+                <p class="text-xs text-slate-500">Introduce tu correo y contraseña para acceder</p>
+            </div>
+
+            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Correo Electrónico</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-3 top-3 text-slate-400 text-xs"></i>
+                        <input type="email" id="login-email" required placeholder="ejemplo@empresa.com" 
+                               class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-key absolute left-3 top-3 text-slate-400 text-xs"></i>
+                        <input type="password" id="login-pass" required placeholder="••••••••" 
+                               class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div id="login-error" class="hidden text-xs text-red-600 font-semibold bg-red-50 p-2.5 rounded-lg border border-red-200 text-center">
+                    Contraseña incorrecta.
+                </div>
+
+                <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-lg shadow-md transition touch-btn">
+                    Iniciar Sesión / Registrarse
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Header Principal -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white shadow-md">
+                    <i class="fa-solid fa-truck-ramp-box text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight">Stock Furgoneta</h1>
+                    <span class="text-[10px] text-indigo-300 block font-medium">Control de Material</span>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-2">
+                <button onclick="promptClearAll()" title="Borrar toda la base de datos" class="touch-btn bg-red-800/80 hover:bg-red-700 text-red-100 p-2 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition">
+                    <i class="fa-solid fa-trash-arrow-up text-sm"></i>
+                    <span class="hidden sm:inline">Vaciar Datos</span>
+                </button>
+
+                <button onclick="exportToCSV()" class="touch-btn bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white px-3 py-2 rounded-lg font-semibold text-xs flex items-center space-x-1.5 shadow-md transition">
+                    <i class="fa-solid fa-file-excel text-sm"></i>
+                    <span>Excel (.csv)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-4 space-y-4">
+
+        <!-- Banner Usuario -->
+        <div class="bg-indigo-950 text-indigo-100 rounded-xl p-3.5 shadow-sm border border-indigo-900 flex items-center justify-between gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-lg bg-indigo-600/50 flex items-center justify-center text-indigo-200 font-bold border border-indigo-500/30">
+                    <i class="fa-solid fa-user-gear"></i>
+                </div>
+                <div>
+                    <span class="text-[11px] text-indigo-300 font-semibold uppercase tracking-wider block">Usuario Activo:</span>
+                    <strong id="current-user-name" class="text-sm font-bold text-white truncate max-w-[200px] sm:max-w-xs block">-</strong>
+                </div>
+            </div>
+
+            <button onclick="handleLogout()" class="text-xs text-red-300 hover:text-white bg-red-900/40 border border-red-500/30 px-3 py-1.5 rounded-lg font-medium transition">
+                <i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar Sesión
+            </button>
+        </div>
+
+        <!-- Formulario -->
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+            <form id="item-form" onsubmit="handleFormSubmit(event)" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">1. Cliente</label>
+                        <input type="text" id="cliente" placeholder="Ej: Dia" 
+                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">2. Producto <span class="text-red-500">*</span></label>
+                        <input type="text" id="producto" required placeholder="Ej: Pantalla BA63" 
+                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">3. Cantidad <span class="text-red-500">*</span></label>
+                        <input type="number" id="cantidad" required min="1" value="1" 
+                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">4. Proyecto</label>
+                        <select id="proyecto" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition font-medium text-slate-700">
+                            <option value="Retail">Retail</option>
+                            <option value="StrongPoint">StrongPoint</option>
+                            <option value="Codisys">Codisys</option>
+                            <option value="Opalo">Opalo</option>
+                        </select>
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">5. Nº Serie</label>
+                        <input type="text" id="numSerie" placeholder="Ej: SN-99482-X" 
+                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <button type="submit" class="touch-btn w-full bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold py-2.5 rounded-lg text-sm flex items-center justify-center space-x-2 transition shadow">
+                    <i class="fa-solid fa-plus text-base"></i>
+                    <span>Añadir a Furgoneta</span>
+                </button>
+            </form>
+        </div>
+
+        <!-- Buscador -->
+        <div class="space-y-3">
+            <div class="flex items-center gap-2">
+                <div class="relative flex-1">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    <input type="text" id="search-input" oninput="renderItems()" onkeydown="if(event.key==='Enter') renderItems()" placeholder="Buscar por producto, cliente, proyecto, nº serie o usuario..." 
+                           class="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs">
+                </div>
+                <button type="button" onclick="loadFromGoogleSheets()" class="touch-btn bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white px-3.5 py-2 rounded-lg font-bold text-xs shadow-sm transition flex items-center space-x-1.5 shrink-0">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>ACTUALIZAR</span>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between px-1">
+                <span id="item-count" class="text-xs font-semibold text-slate-500">Cargando datos...</span>
+            </div>
+
+            <div id="items-container" class="space-y-2"></div>
+        </div>
+    </main>
+
+    <!-- Modales -->
+    <div id="delete-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden px-4">
+        <div class="bg-white rounded-xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
+            <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-xl">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-slate-800">¿Eliminar producto?</h3>
+                <p class="text-xs text-slate-500 mt-1">El elemento se eliminará de Google Sheets.</p>
+            </div>
+            <div class="flex space-x-2">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Cancelar</button>
+                <button id="confirm-delete-btn" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="clear-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden px-4">
+        <div class="bg-white rounded-xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
+            <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-slate-800">¿Vaciar toda la base de datos?</h3>
+                <p class="text-xs text-slate-500 mt-1">Se borrarán todas las cuentas y productos locales.</p>
+            </div>
+            <div class="flex space-x-2">
+                <button onclick="closeClearModal()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Cancelar</button>
+                <button onclick="confirmClearAll()" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg">Vaciar Todo</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Registro del Service Worker dinámico para compatibilidad PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                const swCode = `
+                    self.addEventListener('install', (e) => self.skipWaiting());
+                    self.addEventListener('activate', (e) => self.clients.claim());
+                    self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
+                `;
+                const blob = new Blob([swCode], { type: 'text/javascript' });
+                const blobURL = URL.createObjectURL(blob);
+                navigator.serviceWorker.register(blobURL).catch(err => console.log('SW registration skipped:', err));
+            });
+        }
+
+        const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzk9p3Ku1oHLwYbtKWFGcrmexLVTM5BFpxNxpdd0LTwe9btsWUJy5aSdBmLnno_5_K3ZQ/exec';
+
+        let items = [];
+        let currentUser = '';
+        let itemToDeleteIndex = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            checkLoginSession();
+            loadItemsLocally();
+            if (currentUser) {
+                loadFromGoogleSheets();
+            }
+        });
+
+        // --- SISTEMA DE DATOS GOOGLE SHEETS ---
+        async function loadFromGoogleSheets() {
+            if (!GOOGLE_SCRIPT_URL) return;
+            const countElem = document.getElementById('item-count');
+            countElem.textContent = "Obteniendo datos de Google Sheets...";
+
+            try {
+                // Petición apuntando a la pestaña del usuario actual
+                const userParam = encodeURIComponent(currentUser || 'General');
+                const response = await fetch(`${GOOGLE_SCRIPT_URL}?usuario=${userParam}`);
+                const data = await response.json();
+                
+                if (Array.isArray(data)) {
+                    items = data.reverse(); // Ordenar del más reciente al más antiguo
+                    saveItemsLocally();
+                }
+            } catch (error) {
+                console.error('Error cargando de Google Sheets:', error);
+            } finally {
+                renderItems();
+            }
+        }
+
+        // --- AUTENTICACIÓN Y SESIÓN ---
+        function checkLoginSession() {
+            currentUser = sessionStorage.getItem('stockfurgoneta_current_user') || localStorage.getItem('stockfurgoneta_current_user') || '';
+            const loginScreen = document.getElementById('login-screen');
+            if (currentUser) {
+                loginScreen.classList.add('hidden');
+                document.getElementById('current-user-name').textContent = currentUser;
+            } else {
+                loginScreen.classList.remove('hidden');
+            }
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const emailInput = document.getElementById('login-email').value.trim().toLowerCase();
+            const passInput = document.getElementById('login-pass').value;
+            const errorElem = document.getElementById('login-error');
+
+            if (!emailInput || !emailInput.includes('@')) {
+                errorElem.textContent = 'Introduce un correo electrónico válido.';
+                errorElem.classList.remove('hidden');
+                return;
+            }
+
+            let accounts = JSON.parse(localStorage.getItem('stockfurgoneta_accounts') || '{}');
+
+            if (accounts[emailInput]) {
+                if (accounts[emailInput] === passInput) {
+                    currentUser = emailInput;
+                    sessionStorage.setItem('stockfurgoneta_current_user', currentUser);
+                    document.getElementById('login-screen').classList.add('hidden');
+                    errorElem.classList.add('hidden');
+                    document.getElementById('current-user-name').textContent = currentUser;
+                    loadFromGoogleSheets();
+                } else {
+                    errorElem.textContent = 'Contraseña incorrecta para este correo.';
+                    errorElem.classList.remove('hidden');
+                }
+            } else {
+                accounts[emailInput] = passInput;
+                localStorage.setItem('stockfurgoneta_accounts', JSON.stringify(accounts));
+                currentUser = emailInput;
+                sessionStorage.setItem('stockfurgoneta_current_user', currentUser);
+                document.getElementById('login-screen').classList.add('hidden');
+                errorElem.classList.add('hidden');
+                document.getElementById('current-user-name').textContent = currentUser;
+                loadFromGoogleSheets();
+            }
+        }
+
+        function handleLogout() {
+            currentUser = '';
+            items = [];
+            sessionStorage.removeItem('stockfurgoneta_current_user');
+            localStorage.removeItem('stockfurgoneta_current_user');
+            document.getElementById('login-email').value = '';
+            document.getElementById('login-pass').value = '';
+            document.getElementById('login-screen').classList.remove('hidden');
+            renderItems();
+        }
+
+        // --- SISTEMA LOCAL ---
+        function loadItemsLocally() {
+            const stored = localStorage.getItem('stockfurgoneta_items');
+            if (stored) {
+                try { items = JSON.parse(stored); } catch (e) { items = []; }
+            }
+        }
+
+        function saveItemsLocally() {
+            localStorage.setItem('stockfurgoneta_items', JSON.stringify(items));
+        }
+
+        async function handleFormSubmit(event) {
+            event.preventDefault();
+
+            const clienteInput = document.getElementById('cliente');
+            const productoInput = document.getElementById('producto');
+            const cantidadInput = document.getElementById('cantidad');
+            const proyectoInput = document.getElementById('proyecto');
+            const numSerieInput = document.getElementById('numSerie');
+
+            const newItem = {
+                action: 'add',
+                id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                cliente: clienteInput.value.trim() || 'General',
+                producto: productoInput.value.trim(),
+                cantidad: parseInt(cantidadInput.value) || 1,
+                proyecto: proyectoInput.value,
+                numSerie: numSerieInput.value.trim() || '-',
+                usuario: currentUser || 'Desconocido',
+                fecha: new Date().toLocaleString()
+            };
+
+            if (!newItem.producto) return;
+
+            items.unshift(newItem);
+            saveItemsLocally();
+            renderItems();
+
+            clienteInput.value = '';
+            productoInput.value = '';
+            cantidadInput.value = '1';
+            proyectoInput.value = 'Retail';
+            numSerieInput.value = '';
+            clienteInput.focus();
+
+            if (GOOGLE_SCRIPT_URL) {
+                try {
+                    await fetch(GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(newItem)
+                    });
+                    setTimeout(loadFromGoogleSheets, 1500);
+                } catch (error) {
+                    console.error('Error enviando a Google Sheets:', error);
+                }
+            }
+        }
+
+        function updateQuantity(index, delta) {
+            if (items[index]) {
+                const current = parseInt(items[index].cantidad) || 0;
+                const updated = current + delta;
+                
+                if (updated >= 0) {
+                    items[index].cantidad = updated;
+                    items[index].usuario = currentUser;
+                    saveItemsLocally();
+                    renderItems();
+                }
+            }
+        }
+
+        function promptDelete(index) {
+            itemToDeleteIndex = index;
+            document.getElementById('delete-modal').classList.remove('hidden');
+            document.getElementById('confirm-delete-btn').onclick = async () => {
+                if (itemToDeleteIndex !== null) {
+                    const deletedItem = items[itemToDeleteIndex];
+                    
+                    items.splice(itemToDeleteIndex, 1);
+                    saveItemsLocally();
+                    renderItems();
+
+                    if (GOOGLE_SCRIPT_URL && deletedItem && deletedItem.id) {
+                        try {
+                            await fetch(GOOGLE_SCRIPT_URL, {
+                                method: 'POST',
+                                mode: 'no-cors',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify({
+                                    action: 'delete',
+                                    id: deletedItem.id,
+                                    usuario: currentUser
+                                })
+                            });
+                            setTimeout(loadFromGoogleSheets, 1500);
+                        } catch (error) {
+                            console.error('Error borrando en Google Sheets:', error);
+                        }
+                    }
+                }
+                closeDeleteModal();
+            };
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('delete-modal').classList.add('hidden');
+            itemToDeleteIndex = null;
+        }
+
+        function promptClearAll() {
+            document.getElementById('clear-modal').classList.remove('hidden');
+        }
+
+        function closeClearModal() {
+            document.getElementById('clear-modal').classList.add('hidden');
+        }
+
+        function confirmClearAll() {
+            localStorage.removeItem('stockfurgoneta_items');
+            localStorage.removeItem('stockfurgoneta_accounts');
+            sessionStorage.removeItem('stockfurgoneta_current_user');
+            items = [];
+            currentUser = '';
+            closeClearModal();
+            checkLoginSession();
+            renderItems();
+        }
+
+        // --- RENDERIZADO DE LA INTERFAZ ---
+        function renderItems() {
+            const container = document.getElementById('items-container');
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+            const countElem = document.getElementById('item-count');
+
+            const filteredItems = items.filter(item => {
+                return (
+                    (item.cliente && String(item.cliente).toLowerCase().includes(searchQuery)) ||
+                    (item.producto && String(item.producto).toLowerCase().includes(searchQuery)) ||
+                    (item.proyecto && String(item.proyecto).toLowerCase().includes(searchQuery)) ||
+                    (item.numSerie && String(item.numSerie).toLowerCase().includes(searchQuery)) ||
+                    (item.usuario && String(item.usuario).toLowerCase().includes(searchQuery))
+                );
+            });
+
+            countElem.textContent = `${filteredItems.length} producto${filteredItems.length === 1 ? '' : 's'}`;
+
+            if (filteredItems.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-xl p-8 text-center border border-slate-200 shadow-xs">
+                        <i class="fa-solid fa-box-open text-3xl text-slate-300 mb-2"></i>
+                        <p class="text-sm text-slate-500 font-medium">No hay productos guardados.</p>
+                        <p class="text-xs text-slate-400 mt-1">Utiliza el formulario superior para añadir nuevos materiales.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filteredItems.map((item) => {
+                const realIndex = items.indexOf(item);
+
+                return `
+                    <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 hover:border-indigo-200 transition">
+                        <div class="flex items-start justify-between gap-2">
+                            
+                            <div class="flex-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                                    <span class="bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-100 truncate">
+                                        <i class="fa-solid fa-user text-[9px] mr-1"></i>${escapeHtml(item.cliente)}
+                                    </span>
+                                    <span class="bg-slate-100 text-slate-600 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 truncate flex items-center gap-1">
+                                        <i class="fa-solid fa-truck text-[9px]"></i>${escapeHtml(item.usuario || 'Desconocido')}
+                                    </span>
+                                </div>
+
+                                <h3 class="text-sm font-bold text-slate-800 leading-snug truncate">
+                                    ${escapeHtml(item.producto)}
+                                </h3>
+
+                                <div class="mt-2 text-xs text-slate-500 space-y-0.5">
+                                    <div class="flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-folder-open text-[10px] text-slate-400 w-3 text-center"></i>
+                                        <span class="truncate">Proyecto: <strong class="text-slate-700">${escapeHtml(item.proyecto)}</strong></span>
+                                    </div>
+                                    <div class="flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-barcode text-[10px] text-slate-400 w-3 text-center"></i>
+                                        <span class="truncate">Nº Serie: <strong class="text-slate-700 font-mono">${escapeHtml(item.numSerie)}</strong></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col items-end justify-between space-y-3">
+                                <button onclick="promptDelete(${realIndex})" class="text-slate-300 hover:text-red-500 p-1 transition touch-btn">
+                                    <i class="fa-solid fa-trash-can text-sm"></i>
+                                </button>
+
+                                <div class="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200">
+                                    <button onclick="updateQuantity(${realIndex}, -1)" class="touch-btn w-7 h-7 bg-white hover:bg-slate-200 text-slate-700 font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
+                                        <i class="fa-solid fa-minus text-xs"></i>
+                                    </button>
+                                    
+                                    <span class="w-8 text-center font-bold text-slate-800 text-sm">
+                                        ${item.cantidad}
+                                    </span>
+
+                                    <button onclick="updateQuantity(${realIndex}, 1)" class="touch-btn w-7 h-7 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
+                                        <i class="fa-solid fa-plus text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- EXPORTACIÓN A EXCEL / CSV ---
+        function exportToCSV() {
+            if (items.length === 0) {
+                alert('No hay productos para exportar.');
+                return;
+            }
+
+            const headers = ['Cliente', 'Producto', 'Cantidad', 'Proyecto', 'Nº Serie', 'Usuario/Furgoneta'];
+            
+            const rows = items.map(item => [
+                cleanForCSV(item.cliente),
+                cleanForCSV(item.producto),
+                item.cantidad,
+                cleanForCSV(item.proyecto),
+                cleanForCSV(item.numSerie),
+                cleanForCSV(item.usuario || 'General')
+            ]);
+
+            let csvContent = '\uFEFF';
+            csvContent += headers.map(h => `"${h}"`).join(',') + '\r\n';
+
+            rows.forEach(row => {
+                csvContent += row.map(cell => `"${cell}"`).join(',') + '\r\n';
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            
+            const today = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `StockFurgoneta_${today}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        function cleanForCSV(text) {
+            if (!text) return '';
+            return String(text).replace(/"/g, '""');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
