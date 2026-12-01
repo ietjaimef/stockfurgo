@@ -24,7 +24,7 @@
             min-height: 44px;
         }
         input, select {
-            font-size: 16px !important; /* Evita el zoom automático en iOS al enfocar */
+            font-size: 16px !important;
         }
     </style>
 </head>
@@ -233,7 +233,7 @@
 
     <script>
         const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzk9p3Ku1oHLwYbtKWFGcrmexLVTM5BFpxNxpdd0LTwe9btsWUJy5aSdBmLnno_5_K3ZQ/exec';
-        const AUTO_SAVE_INTERVAL_MS = 60 * 1000; // Cada 1 minuto
+        const AUTO_SAVE_INTERVAL_MS = 60 * 1000;
         const MAIN_SHEET_NAME = 'Stock';
 
         let items = [];
@@ -251,7 +251,6 @@
             if (el) setTimeout(() => el.focus(), 250);
         }
 
-        // --- SOPORTE PWA (ANDROID Y WINDOWS) ---
         function generateAppIconDataUrl(size) {
             const canvas = document.createElement('canvas');
             canvas.width = size;
@@ -423,7 +422,6 @@
             }
         });
 
-        // --- CARGA AUTOMÁTICA DESDE GOOGLE SHEETS ---
         function normalizeSheetRow(row, idx) {
             return {
                 id: row.id || row.ID || `gs_${idx}_${row.producto || row.Producto || ''}_${row.numSerie || row['Nº Serie'] || ''}`,
@@ -462,6 +460,20 @@
             return result;
         }
 
+        async function pushItemToGoogleSheets(item) {
+            if (!GOOGLE_SCRIPT_URL || !item) return;
+            await fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    ...item,
+                    action: 'add',
+                    usuario: item.usuario || currentUser || 'Desconocido'
+                })
+            });
+        }
+
         async function loadFromGoogleSheets(mergeWithLocal = true) {
             if (!GOOGLE_SCRIPT_URL) return;
             const countElem = document.getElementById('item-count');
@@ -495,7 +507,6 @@
             }
         }
 
-        // --- CARGAR DATOS DESDE UN EXCEL EXISTENTE ---
         function triggerImportExcel() {
             const input = document.getElementById('import-excel-input');
             if (input) {
@@ -534,8 +545,23 @@
 
                     const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                     const statusElem = document.getElementById('excel-sync-status');
+
+                    if (GOOGLE_SCRIPT_URL) {
+                        statusElem.className = 'text-[11px] text-amber-300 block font-medium truncate';
+                        statusElem.textContent = `Subiendo ${loadedItems.length} filas a Sheets...`;
+
+                        for (const row of loadedItems) {
+                            try {
+                                await pushItemToGoogleSheets(row);
+                            } catch (syncErr) {
+                                console.error('Error subiendo fila a Google Sheets:', syncErr);
+                            }
+                        }
+                        setTimeout(() => loadFromGoogleSheets(true), 1500);
+                    }
+
                     statusElem.className = 'text-[11px] text-emerald-300 block font-medium truncate';
-                    statusElem.textContent = `Cargados ${loadedItems.length} registros (${hora})`;
+                    statusElem.textContent = `Subidos ${loadedItems.length} registros (${hora})`;
                 } else {
                     alert('El archivo seleccionado no contiene filas reconocibles.');
                 }
@@ -545,7 +571,6 @@
             }
         }
 
-        // --- GESTIÓN DE ARCHIVO EXCEL (.XLSX) ---
         async function startExcelSaveNow() {
             const today = new Date().toISOString().slice(0, 10);
             const defaultName = `StockFurgoneta_${today}.xlsx`;
@@ -681,7 +706,6 @@
             }, AUTO_SAVE_INTERVAL_MS);
         }
 
-        // --- AUTENTICACIÓN Y SESIÓN ---
         function checkLoginSession() {
             currentUser = readSessionUser();
             if (currentUser) {
@@ -753,7 +777,6 @@
             renderItems();
         }
 
-        // --- SISTEMA LOCAL ---
         function loadItemsLocally() {
             const stored = safeGetStorage(localStorage, 'stockfurgoneta_items', null);
             if (stored) {
@@ -818,12 +841,7 @@
 
             if (GOOGLE_SCRIPT_URL) {
                 try {
-                    await fetch(GOOGLE_SCRIPT_URL, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify(newItem)
-                    });
+                    await pushItemToGoogleSheets(newItem);
                     setTimeout(() => loadFromGoogleSheets(true), 1500);
                 } catch (error) {
                     console.error('Error enviando a Google Sheets:', error);
@@ -906,7 +924,6 @@
             renderItems();
         }
 
-        // --- RENDERIZADO DE LA INTERFAZ ---
         function renderItems() {
             const container = document.getElementById('items-container');
             const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
