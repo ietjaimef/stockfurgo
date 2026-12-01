@@ -167,4 +167,729 @@
             <div class="flex items-center gap-2">
                 <div class="relative flex-1">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-                    <input type="text" id="search-input" oninput="renderItems()" onkeydown="if(event.key==='Enter') renderItems
+                    <input type="text" id="search-input" oninput="renderItems()" onkeydown="if(event.key==='Enter') renderItems()" placeholder="Buscar por producto, cliente, proyecto, nº serie o usuario..." 
+                           class="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs">
+                </div>
+                <button type="button" onclick="loadFromGoogleSheets(true)" class="touch-btn bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white px-3.5 py-2 rounded-lg font-bold text-xs shadow-sm transition flex items-center space-x-1.5 shrink-0">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>ACTUALIZAR</span>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between px-1">
+                <span id="item-count" class="text-xs font-semibold text-slate-500">Cargando datos...</span>
+            </div>
+
+            <div id="items-container" class="space-y-2"></div>
+        </div>
+    </main>
+
+    <!-- Modales -->
+    <div id="delete-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden px-4">
+        <div class="bg-white rounded-xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
+            <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-xl">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-slate-800">¿Eliminar producto?</h3>
+                <p class="text-xs text-slate-500 mt-1">El elemento se eliminará de Google Sheets.</p>
+            </div>
+            <div class="flex space-x-2">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Cancelar</button>
+                <button id="confirm-delete-btn" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="clear-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden px-4">
+        <div class="bg-white rounded-xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
+            <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-slate-800">¿Vaciar toda la base de datos?</h3>
+                <p class="text-xs text-slate-500 mt-1">Se borrarán todas las cuentas y productos locales.</p>
+            </div>
+            <div class="flex space-x-2">
+                <button onclick="closeClearModal()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Cancelar</button>
+                <button onclick="confirmClearAll()" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg">Vaciar Todo</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzk9p3Ku1oHLwYbtKWFGcrmexLVTM5BFpxNxpdd0LTwe9btsWUJy5aSdBmLnno_5_K3ZQ/exec';
+        const AUTO_SAVE_INTERVAL_MS = 60 * 1000; // Cada 1 minuto
+        const MAIN_SHEET_NAME = 'Stock';
+
+        let items = [];
+        let existingWorkbook = null;
+        let currentUser = '';
+        let memoryAccounts = {};
+        let itemToDeleteIndex = null;
+        let excelFileHandle = null;
+        let autoSaveTimer = null;
+
+        function isMobileDevice() {
+            return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || !('showSaveFilePicker' in window);
+        }
+
+        function safeGetStorage(storage, key, fallback = null) {
+            try {
+                const val = storage.getItem(key);
+                return val !== null ? val : fallback;
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        function safeSetStorage(storage, key, value) {
+            try {
+                storage.setItem(key, value);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function safeRemoveStorage(storage, key) {
+            try {
+                storage.removeItem(key);
+            } catch (e) {}
+        }
+
+        function persistSessionUser(user) {
+            currentUser = user || '';
+            try {
+                window.name = JSON.stringify({
+                    ...(window.name && window.name.startsWith('{') ? JSON.parse(window.name) : {}),
+                    stockfurgoneta_user: currentUser
+                });
+            } catch (e) {
+                window.name = currentUser ? `stockfurgoneta_user:${currentUser}` : '';
+            }
+            if (currentUser) {
+                safeSetStorage(sessionStorage, 'stockfurgoneta_current_user', currentUser);
+                safeSetStorage(localStorage, 'stockfurgoneta_current_user', currentUser);
+            } else {
+                safeRemoveStorage(sessionStorage, 'stockfurgoneta_current_user');
+                safeRemoveStorage(localStorage, 'stockfurgoneta_current_user');
+            }
+        }
+
+        function readSessionUser() {
+            if (currentUser) return currentUser;
+            const fromSession = safeGetStorage(sessionStorage, 'stockfurgoneta_current_user', '');
+            if (fromSession) return fromSession;
+            const fromLocal = safeGetStorage(localStorage, 'stockfurgoneta_current_user', '');
+            if (fromLocal) return fromLocal;
+            try {
+                if (window.name && window.name.startsWith('{')) {
+                    const parsed = JSON.parse(window.name);
+                    if (parsed.stockfurgoneta_user) return parsed.stockfurgoneta_user;
+                } else if (window.name && window.name.startsWith('stockfurgoneta_user:')) {
+                    return window.name.replace('stockfurgoneta_user:', '');
+                }
+            } catch (e) {}
+            return '';
+        }
+
+        function setLoginScreenVisible(visible) {
+            const loginScreen = document.getElementById('login-screen');
+            if (!loginScreen) return;
+            loginScreen.style.display = visible ? 'flex' : 'none';
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            checkLoginSession();
+            loadItemsLocally();
+            renderItems();
+            startAutoSaveEveryMinute();
+            if (currentUser) {
+                await loadFromGoogleSheets(true);
+            }
+        });
+
+        // --- CARGA AUTOMÁTICA DESDE GOOGLE SHEETS ---
+        function normalizeSheetRow(row, idx) {
+            return {
+                id: row.id || row.ID || `gs_${idx}_${row.producto || row.Producto || ''}_${row.numSerie || row['Nº Serie'] || ''}`,
+                cliente: String(row.cliente ?? row.Cliente ?? 'General').trim() || 'General',
+                producto: String(row.producto ?? row.Producto ?? '').trim(),
+                cantidad: Number(row.cantidad ?? row.Cantidad ?? 0) || 0,
+                proyecto: String(row.proyecto ?? row.Proyecto ?? 'Retail').trim() || 'Retail',
+                numSerie: String(row.numSerie ?? row['Nº Serie'] ?? row['N° Serie'] ?? '-').trim() || '-',
+                usuario: String(row.usuario ?? row.Usuario ?? row['Usuario / Furgoneta'] ?? (currentUser || 'General')).trim(),
+                fecha: String(row.fecha ?? row.Fecha ?? '').trim()
+            };
+        }
+
+        function mergeItemsWithoutDuplicates(remoteItems, localItems) {
+            const byId = new Map();
+            const result = [];
+
+            for (const item of remoteItems) {
+                if (!item || !item.producto) continue;
+                const key = String(item.id || `${item.producto}|${item.numSerie}|${item.fecha}`);
+                if (!byId.has(key)) {
+                    byId.set(key, item);
+                    result.push(item);
+                }
+            }
+
+            for (const item of localItems) {
+                if (!item || !item.producto) continue;
+                const key = String(item.id || `${item.producto}|${item.numSerie}|${item.fecha}`);
+                if (!byId.has(key)) {
+                    byId.set(key, item);
+                    result.unshift(item);
+                }
+            }
+
+            return result;
+        }
+
+        async function loadFromGoogleSheets(mergeWithLocal = true) {
+            if (!GOOGLE_SCRIPT_URL) return;
+            const countElem = document.getElementById('item-count');
+            countElem.textContent = "Cargando datos desde Google Sheets...";
+
+            try {
+                const userParam = encodeURIComponent(currentUser || 'General');
+                const response = await fetch(`${GOOGLE_SCRIPT_URL}?usuario=${userParam}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+
+                if (Array.isArray(data)) {
+                    const normalized = data
+                        .map((r, i) => normalizeSheetRow(r, i))
+                        .filter(r => r.producto !== '')
+                        .reverse();
+
+                    items = mergeWithLocal
+                        ? mergeItemsWithoutDuplicates(normalized, items)
+                        : normalized;
+
+                    saveItemsLocally();
+                    if (excelFileHandle) {
+                        await writeExcelToLinkedFile(false);
+                    }
+                }
+            } catch (error) {
+                console.error('Error cargando de Google Sheets:', error);
+            } finally {
+                renderItems();
+            }
+        }
+
+        // --- CARGAR DATOS DESDE UN EXCEL EXISTENTE ---
+        function triggerImportExcel() {
+            const input = document.getElementById('import-excel-input');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        }
+
+        function parseWorkbookToItems(workbook) {
+            if (!workbook || !workbook.SheetNames || workbook.SheetNames.length === 0) return [];
+            const sheetName = workbook.SheetNames.includes(MAIN_SHEET_NAME)
+                ? MAIN_SHEET_NAME
+                : workbook.SheetNames[0];
+            const sheet = workbook.Sheets[sheetName];
+            const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+            return rawRows
+                .map((row, idx) => normalizeSheetRow(row, idx))
+                .filter(item => item.producto !== '');
+        }
+
+        async function handleImportExcelFile(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file || typeof XLSX === 'undefined') return;
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const wb = XLSX.read(arrayBuffer, { type: 'array' });
+                existingWorkbook = wb;
+                const loadedItems = parseWorkbookToItems(wb);
+
+                if (loadedItems.length > 0) {
+                    items = mergeItemsWithoutDuplicates(loadedItems, items);
+                    saveItemsLocally();
+                    renderItems();
+
+                    const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    const statusElem = document.getElementById('excel-sync-status');
+                    statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
+                    statusElem.textContent = `Cargados ${loadedItems.length} registros de ${file.name} (${hora})`;
+                } else {
+                    alert('El archivo seleccionado no contiene filas de productos reconocibles.');
+                }
+            } catch (err) {
+                console.error('Error al leer el archivo Excel:', err);
+                alert('No se pudo leer el archivo Excel seleccionado.');
+            }
+        }
+
+        // --- GESTIÓN DE ARCHIVO EXCEL (.XLSX) ---
+        async function startExcelSaveNow() {
+            const today = new Date().toISOString().slice(0, 10);
+            const defaultName = `StockFurgoneta_${today}.xlsx`;
+
+            if ('showSaveFilePicker' in window && !isMobileDevice()) {
+                try {
+                    excelFileHandle = await window.showSaveFilePicker({
+                        suggestedName: defaultName,
+                        types: [{
+                            description: 'Libro de Excel',
+                            accept: {
+                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx']
+                            }
+                        }]
+                    });
+
+                    try {
+                        const existingFile = await excelFileHandle.getFile();
+                        if (existingFile && existingFile.size > 0) {
+                            const buf = await existingFile.arrayBuffer();
+                            const wb = XLSX.read(buf, { type: 'array' });
+                            existingWorkbook = wb;
+                            const prevRows = parseWorkbookToItems(wb);
+                            if (prevRows.length > 0) {
+                                items = mergeItemsWithoutDuplicates(prevRows, items);
+                                saveItemsLocally();
+                                renderItems();
+                            }
+                        }
+                    } catch (readErr) {}
+
+                    await writeExcelToLinkedFile(false);
+                    document.getElementById('excel-btn-text').textContent = 'Guardar Excel';
+                    return;
+                } catch (err) {
+                    console.warn('Selector de archivo cancelado o no soportado:', err);
+                }
+            }
+
+            downloadFallbackExcel();
+        }
+
+        function buildExcelBuffer() {
+            if (typeof XLSX === 'undefined') return null;
+
+            const rows = items.map(item => ({
+                'Cliente': item.cliente || '',
+                'Producto': item.producto || '',
+                'Cantidad': Number(item.cantidad) || 0,
+                'Proyecto': item.proyecto || '',
+                'Nº Serie': item.numSerie || '-',
+                'Usuario / Furgoneta': item.usuario || 'General',
+                'Fecha': item.fecha || ''
+            }));
+
+            const worksheet = rows.length > 0
+                ? XLSX.utils.json_to_sheet(rows)
+                : XLSX.utils.aoa_to_sheet([['Cliente', 'Producto', 'Cantidad', 'Proyecto', 'Nº Serie', 'Usuario / Furgoneta', 'Fecha']]);
+
+            worksheet['!cols'] = [
+                { wch: 18 },
+                { wch: 30 },
+                { wch: 10 },
+                { wch: 16 },
+                { wch: 20 },
+                { wch: 24 },
+                { wch: 20 }
+            ];
+
+            const workbook = existingWorkbook || XLSX.utils.book_new();
+            workbook.Sheets[MAIN_SHEET_NAME] = worksheet;
+            if (!workbook.SheetNames.includes(MAIN_SHEET_NAME)) {
+                workbook.SheetNames.unshift(MAIN_SHEET_NAME);
+            }
+
+            return XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+        }
+
+        async function writeExcelToLinkedFile(isPeriodic = false) {
+            if (!excelFileHandle) return;
+            try {
+                const buffer = buildExcelBuffer();
+                if (!buffer) return;
+                const writable = await excelFileHandle.createWritable();
+                await writable.write(buffer);
+                await writable.close();
+
+                const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const statusElem = document.getElementById('excel-sync-status');
+                statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
+                statusElem.textContent = isPeriodic
+                    ? `Excel auto-guardado a las ${hora}`
+                    : `Excel guardado (${hora})`;
+            } catch (err) {
+                console.error('Error escribiendo en el archivo Excel local:', err);
+                excelFileHandle = null;
+            }
+        }
+
+        function downloadFallbackExcel() {
+            try {
+                const buffer = buildExcelBuffer();
+                if (!buffer) return;
+                const blob = new Blob([buffer], {
+                    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const today = new Date().toISOString().slice(0, 10);
+                link.href = url;
+                link.download = `StockFurgoneta_${today}.xlsx`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const statusElem = document.getElementById('excel-sync-status');
+                statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
+                statusElem.textContent = `Excel exportado a las ${hora} (local cada 1 min)`;
+            } catch (e) {
+                console.error('Error descargando Excel:', e);
+            }
+        }
+
+        function startAutoSaveEveryMinute() {
+            if (autoSaveTimer) clearInterval(autoSaveTimer);
+            autoSaveTimer = setInterval(async () => {
+                saveItemsLocally(true);
+                if (excelFileHandle) {
+                    await writeExcelToLinkedFile(true);
+                }
+            }, AUTO_SAVE_INTERVAL_MS);
+        }
+
+        // --- AUTENTICACIÓN Y SESIÓN ---
+        function checkLoginSession() {
+            currentUser = readSessionUser();
+            if (currentUser) {
+                persistSessionUser(currentUser);
+                setLoginScreenVisible(false);
+                document.getElementById('current-user-name').textContent = currentUser;
+            } else {
+                setLoginScreenVisible(true);
+            }
+        }
+
+        function handleLogin(event) {
+            if (event) event.preventDefault();
+            const emailInput = document.getElementById('login-email').value.trim().toLowerCase();
+            const passInput = document.getElementById('login-pass').value;
+            const errorElem = document.getElementById('login-error');
+
+            if (!emailInput || !emailInput.includes('@')) {
+                errorElem.textContent = 'Introduce un correo electrónico válido.';
+                errorElem.classList.remove('hidden');
+                return;
+            }
+
+            let accounts = { ...memoryAccounts };
+            try {
+                const raw = safeGetStorage(localStorage, 'stockfurgoneta_accounts', '{}');
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    accounts = { ...accounts, ...parsed };
+                }
+            } catch (e) {}
+
+            if (Object.prototype.hasOwnProperty.call(accounts, emailInput)) {
+                if (accounts[emailInput] === passInput) {
+                    completeLogin(emailInput, errorElem);
+                } else {
+                    errorElem.textContent = 'Contraseña incorrecta para este correo.';
+                    errorElem.classList.remove('hidden');
+                }
+            } else {
+                accounts[emailInput] = passInput;
+                memoryAccounts = accounts;
+                safeSetStorage(localStorage, 'stockfurgoneta_accounts', JSON.stringify(accounts));
+                completeLogin(emailInput, errorElem);
+            }
+        }
+
+        async function completeLogin(emailInput, errorElem) {
+            persistSessionUser(emailInput);
+            errorElem.classList.add('hidden');
+            document.getElementById('current-user-name').textContent = currentUser;
+            setLoginScreenVisible(false);
+            loadItemsLocally();
+            renderItems();
+
+            try {
+                await loadFromGoogleSheets(true);
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function handleLogout() {
+            excelFileHandle = null;
+            persistSessionUser('');
+            document.getElementById('login-email').value = '';
+            document.getElementById('login-pass').value = '';
+            setLoginScreenVisible(true);
+            renderItems();
+        }
+
+        // --- SISTEMA LOCAL ---
+        function loadItemsLocally() {
+            const stored = safeGetStorage(localStorage, 'stockfurgoneta_items', null);
+            if (stored) {
+                try {
+                    const parsed = JSON.parse(stored);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        items = parsed;
+                    }
+                } catch (e) {}
+            }
+        }
+
+        function saveItemsLocally(isPeriodic = false) {
+            safeSetStorage(localStorage, 'stockfurgoneta_items', JSON.stringify(items));
+            if (currentUser) {
+                persistSessionUser(currentUser);
+            }
+            if (isPeriodic && !excelFileHandle) {
+                const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const statusElem = document.getElementById('excel-sync-status');
+                if (statusElem) {
+                    statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
+                    statusElem.textContent = `Guardado local cada 1 min (${hora})`;
+                }
+            }
+        }
+
+        async function handleFormSubmit(event) {
+            event.preventDefault();
+
+            const clienteInput = document.getElementById('cliente');
+            const productoInput = document.getElementById('producto');
+            const cantidadInput = document.getElementById('cantidad');
+            const proyectoInput = document.getElementById('proyecto');
+            const numSerieInput = document.getElementById('numSerie');
+
+            const newItem = {
+                action: 'add',
+                id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                cliente: clienteInput.value.trim() || 'General',
+                producto: productoInput.value.trim(),
+                cantidad: parseInt(cantidadInput.value) || 1,
+                proyecto: proyectoInput.value,
+                numSerie: numSerieInput.value.trim() || '-',
+                usuario: currentUser || 'Desconocido',
+                fecha: new Date().toLocaleString()
+            };
+
+            if (!newItem.producto) return;
+
+            items.unshift(newItem);
+            saveItemsLocally();
+            renderItems();
+            if (excelFileHandle) writeExcelToLinkedFile(false);
+
+            clienteInput.value = '';
+            productoInput.value = '';
+            cantidadInput.value = '1';
+            proyectoInput.value = 'Retail';
+            numSerieInput.value = '';
+            clienteInput.focus();
+
+            if (GOOGLE_SCRIPT_URL) {
+                try {
+                    await fetch(GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(newItem)
+                    });
+                    setTimeout(() => loadFromGoogleSheets(true), 1500);
+                } catch (error) {
+                    console.error('Error enviando a Google Sheets:', error);
+                }
+            }
+        }
+
+        function updateQuantity(index, delta) {
+            if (items[index]) {
+                const current = parseInt(items[index].cantidad) || 0;
+                const updated = current + delta;
+                
+                if (updated >= 0) {
+                    items[index].cantidad = updated;
+                    items[index].usuario = currentUser;
+                    saveItemsLocally();
+                    renderItems();
+                    if (excelFileHandle) writeExcelToLinkedFile(false);
+                }
+            }
+        }
+
+        function promptDelete(index) {
+            itemToDeleteIndex = index;
+            document.getElementById('delete-modal').classList.remove('hidden');
+            document.getElementById('confirm-delete-btn').onclick = async () => {
+                if (itemToDeleteIndex !== null) {
+                    const deletedItem = items[itemToDeleteIndex];
+                    
+                    items.splice(itemToDeleteIndex, 1);
+                    saveItemsLocally();
+                    renderItems();
+                    if (excelFileHandle) writeExcelToLinkedFile(false);
+
+                    if (GOOGLE_SCRIPT_URL && deletedItem && deletedItem.id) {
+                        try {
+                            await fetch(GOOGLE_SCRIPT_URL, {
+                                method: 'POST',
+                                mode: 'no-cors',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify({
+                                    action: 'delete',
+                                    id: deletedItem.id,
+                                    usuario: currentUser
+                                })
+                            });
+                            setTimeout(() => loadFromGoogleSheets(true), 1500);
+                        } catch (error) {
+                            console.error('Error borrando en Google Sheets:', error);
+                        }
+                    }
+                }
+                closeDeleteModal();
+            };
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('delete-modal').classList.add('hidden');
+            itemToDeleteIndex = null;
+        }
+
+        function promptClearAll() {
+            document.getElementById('clear-modal').classList.remove('hidden');
+        }
+
+        function closeClearModal() {
+            document.getElementById('clear-modal').classList.add('hidden');
+        }
+
+        function confirmClearAll() {
+            safeRemoveStorage(localStorage, 'stockfurgoneta_items');
+            safeRemoveStorage(localStorage, 'stockfurgoneta_accounts');
+            memoryAccounts = {};
+            items = [];
+            existingWorkbook = null;
+            excelFileHandle = null;
+            persistSessionUser('');
+            closeClearModal();
+            checkLoginSession();
+            renderItems();
+        }
+
+        // --- RENDERIZADO DE LA INTERFAZ ---
+        function renderItems() {
+            const container = document.getElementById('items-container');
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+            const countElem = document.getElementById('item-count');
+
+            const filteredItems = items.filter(item => {
+                return (
+                    (item.cliente && String(item.cliente).toLowerCase().includes(searchQuery)) ||
+                    (item.producto && String(item.producto).toLowerCase().includes(searchQuery)) ||
+                    (item.proyecto && String(item.proyecto).toLowerCase().includes(searchQuery)) ||
+                    (item.numSerie && String(item.numSerie).toLowerCase().includes(searchQuery)) ||
+                    (item.usuario && String(item.usuario).toLowerCase().includes(searchQuery))
+                );
+            });
+
+            countElem.textContent = `${filteredItems.length} producto${filteredItems.length === 1 ? '' : 's'}`;
+
+            if (filteredItems.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-xl p-8 text-center border border-slate-200 shadow-xs">
+                        <i class="fa-solid fa-box-open text-3xl text-slate-300 mb-2"></i>
+                        <p class="text-sm text-slate-500 font-medium">No hay productos guardados.</p>
+                        <p class="text-xs text-slate-400 mt-1">Utiliza el formulario superior para añadir nuevos materiales.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filteredItems.map((item) => {
+                const realIndex = items.indexOf(item);
+
+                return `
+                    <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 hover:border-indigo-200 transition">
+                        <div class="flex items-start justify-between gap-2">
+                            
+                            <div class="flex-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                                    <span class="bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-100 truncate">
+                                        <i class="fa-solid fa-user text-[9px] mr-1"></i>${escapeHtml(item.cliente)}
+                                    </span>
+                                    <span class="bg-slate-100 text-slate-600 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 truncate flex items-center gap-1">
+                                        <i class="fa-solid fa-truck text-[9px]"></i>${escapeHtml(item.usuario || 'Desconocido')}
+                                    </span>
+                                </div>
+
+                                <h3 class="text-sm font-bold text-slate-800 leading-snug truncate">
+                                    ${escapeHtml(item.producto)}
+                                </h3>
+
+                                <div class="mt-2 text-xs text-slate-500 space-y-0.5">
+                                    <div class="flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-folder-open text-[10px] text-slate-400 w-3 text-center"></i>
+                                        <span class="truncate">Proyecto: <strong class="text-slate-700">${escapeHtml(item.proyecto)}</strong></span>
+                                    </div>
+                                    <div class="flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-barcode text-[10px] text-slate-400 w-3 text-center"></i>
+                                        <span class="truncate">Nº Serie: <strong class="text-slate-700 font-mono">${escapeHtml(item.numSerie)}</strong></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col items-end justify-between space-y-3">
+                                <button onclick="promptDelete(${realIndex})" class="text-slate-300 hover:text-red-500 p-1 transition touch-btn">
+                                    <i class="fa-solid fa-trash-can text-sm"></i>
+                                </button>
+
+                                <div class="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200">
+                                    <button onclick="updateQuantity(${realIndex}, -1)" class="touch-btn w-7 h-7 bg-white hover:bg-slate-200 text-slate-700 font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
+                                        <i class="fa-solid fa-minus text-xs"></i>
+                                    </button>
+                                    
+                                    <span class="w-8 text-center font-bold text-slate-800 text-sm">
+                                        ${item.cantidad}
+                                    </span>
+
+                                    <button onclick="updateQuantity(${realIndex}, 1)" class="touch-btn w-7 h-7 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
+                                        <i class="fa-solid fa-plus text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
