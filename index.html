@@ -2,19 +2,8 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Stock Furgoneta</title>
-    
-    <!-- Configuración para PWA e instalación en móviles -->
-    <meta name="theme-color" content="#0f172a">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="StockFurgo">
-    
-    <!-- Manifest PWA integrado directamente -->
-    <link rel="manifest" href='data:application/manifest+json,{"name":"Stock Furgoneta","short_name":"StockFurgo","start_url":".","display":"standalone","background_color":"#0f172a","theme_color":"#0f172a","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/3063/3063822.png","sizes":"512x512","type":"image/png"}]}'>
-
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -81,7 +70,7 @@
                 </div>
                 <div>
                     <h1 class="font-bold text-base leading-tight">Stock Furgoneta</h1>
-                    <span class="text-[10px] text-indigo-300 block font-medium">Control de Material</span>
+                    <span id="autosave-status" class="text-[10px] text-indigo-300 block font-medium">Guardado local cada 1 min activo</span>
                 </div>
             </div>
 
@@ -220,33 +209,30 @@
     </div>
 
     <script>
-        // Registro del Service Worker dinámico para compatibilidad PWA
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                const swCode = `
-                    self.addEventListener('install', (e) => self.skipWaiting());
-                    self.addEventListener('activate', (e) => self.clients.claim());
-                    self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
-                `;
-                const blob = new Blob([swCode], { type: 'text/javascript' });
-                const blobURL = URL.createObjectURL(blob);
-                navigator.serviceWorker.register(blobURL).catch(err => console.log('SW registration skipped:', err));
-            });
-        }
-
         const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzk9p3Ku1oHLwYbtKWFGcrmexLVTM5BFpxNxpdd0LTwe9btsWUJy5aSdBmLnno_5_K3ZQ/exec';
+        const AUTO_SAVE_INTERVAL_MS = 60 * 1000; // Cada 1 minuto
 
         let items = [];
         let currentUser = '';
         let itemToDeleteIndex = null;
+        let autoSaveTimer = null;
 
         window.addEventListener('DOMContentLoaded', () => {
             checkLoginSession();
             loadItemsLocally();
+            startAutoSaveEveryMinute();
             if (currentUser) {
                 loadFromGoogleSheets();
             }
         });
+
+        // --- GUARDADO AUTOMÁTICO CADA MINUTO ---
+        function startAutoSaveEveryMinute() {
+            if (autoSaveTimer) clearInterval(autoSaveTimer);
+            autoSaveTimer = setInterval(() => {
+                saveItemsLocally(true);
+            }, AUTO_SAVE_INTERVAL_MS);
+        }
 
         // --- SISTEMA DE DATOS GOOGLE SHEETS ---
         async function loadFromGoogleSheets() {
@@ -255,13 +241,12 @@
             countElem.textContent = "Obteniendo datos de Google Sheets...";
 
             try {
-                // Petición apuntando a la pestaña del usuario actual
                 const userParam = encodeURIComponent(currentUser || 'General');
                 const response = await fetch(`${GOOGLE_SCRIPT_URL}?usuario=${userParam}`);
                 const data = await response.json();
                 
                 if (Array.isArray(data)) {
-                    items = data.reverse(); // Ordenar del más reciente al más antiguo
+                    items = data.reverse();
                     saveItemsLocally();
                 }
             } catch (error) {
@@ -301,6 +286,7 @@
                 if (accounts[emailInput] === passInput) {
                     currentUser = emailInput;
                     sessionStorage.setItem('stockfurgoneta_current_user', currentUser);
+                    localStorage.setItem('stockfurgoneta_current_user', currentUser);
                     document.getElementById('login-screen').classList.add('hidden');
                     errorElem.classList.add('hidden');
                     document.getElementById('current-user-name').textContent = currentUser;
@@ -314,6 +300,7 @@
                 localStorage.setItem('stockfurgoneta_accounts', JSON.stringify(accounts));
                 currentUser = emailInput;
                 sessionStorage.setItem('stockfurgoneta_current_user', currentUser);
+                localStorage.setItem('stockfurgoneta_current_user', currentUser);
                 document.getElementById('login-screen').classList.add('hidden');
                 errorElem.classList.add('hidden');
                 document.getElementById('current-user-name').textContent = currentUser;
@@ -340,8 +327,23 @@
             }
         }
 
-        function saveItemsLocally() {
-            localStorage.setItem('stockfurgoneta_items', JSON.stringify(items));
+        function saveItemsLocally(isPeriodic = false) {
+            try {
+                localStorage.setItem('stockfurgoneta_items', JSON.stringify(items));
+                if (currentUser) {
+                    localStorage.setItem('stockfurgoneta_current_user', currentUser);
+                }
+
+                const statusElem = document.getElementById('autosave-status');
+                if (statusElem) {
+                    const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    statusElem.textContent = isPeriodic
+                        ? `Guardado automático local a las ${hora}`
+                        : `Guardado en local (${hora})`;
+                }
+            } catch (e) {
+                console.error('Error guardando en localStorage:', e);
+            }
         }
 
         async function handleFormSubmit(event) {
@@ -456,6 +458,7 @@
         function confirmClearAll() {
             localStorage.removeItem('stockfurgoneta_items');
             localStorage.removeItem('stockfurgoneta_accounts');
+            localStorage.removeItem('stockfurgoneta_current_user');
             sessionStorage.removeItem('stockfurgoneta_current_user');
             items = [];
             currentUser = '';
