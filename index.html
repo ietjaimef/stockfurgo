@@ -244,6 +244,7 @@
         let excelFileHandle = null;
         let autoSaveTimer = null;
         let deferredInstallPrompt = null;
+        let quantitySyncTimers = {};
 
         function scrollToForm() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -460,7 +461,7 @@
             return result;
         }
 
-        async function pushItemToGoogleSheets(item) {
+        async function pushItemToGoogleSheets(item, action = 'add') {
             if (!GOOGLE_SCRIPT_URL || !item) return;
             await fetch(GOOGLE_SCRIPT_URL, {
                 method: 'POST',
@@ -468,7 +469,7 @@
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify({
                     ...item,
-                    action: 'add',
+                    action: action,
                     usuario: item.usuario || currentUser || 'Desconocido'
                 })
             });
@@ -552,7 +553,7 @@
 
                         for (const row of loadedItems) {
                             try {
-                                await pushItemToGoogleSheets(row);
+                                await pushItemToGoogleSheets(row, 'add');
                             } catch (syncErr) {
                                 console.error('Error subiendo fila a Google Sheets:', syncErr);
                             }
@@ -841,7 +842,7 @@
 
             if (GOOGLE_SCRIPT_URL) {
                 try {
-                    await pushItemToGoogleSheets(newItem);
+                    await pushItemToGoogleSheets(newItem, 'add');
                     setTimeout(() => loadFromGoogleSheets(true), 1500);
                 } catch (error) {
                     console.error('Error enviando a Google Sheets:', error);
@@ -850,17 +851,40 @@
         }
 
         function updateQuantity(index, delta) {
-            if (items[index]) {
-                const current = parseInt(items[index].cantidad) || 0;
-                const updated = current + delta;
-                
-                if (updated >= 0) {
-                    items[index].cantidad = updated;
-                    items[index].usuario = currentUser;
-                    saveItemsLocally();
-                    renderItems();
-                    if (excelFileHandle) writeExcelToLinkedFile(false);
+            const item = items[index];
+            if (!item) return;
+
+            const current = parseInt(item.cantidad) || 0;
+            const updated = current + delta;
+
+            if (updated < 0) return;
+
+            item.cantidad = updated;
+            item.usuario = currentUser || item.usuario || 'Desconocido';
+            item.fecha = new Date().toLocaleString();
+
+            saveItemsLocally();
+            renderItems();
+            if (excelFileHandle) writeExcelToLinkedFile(false);
+
+            if (GOOGLE_SCRIPT_URL && item.id) {
+                if (quantitySyncTimers[item.id]) {
+                    clearTimeout(quantitySyncTimers[item.id]);
                 }
+                const snapshot = { ...item };
+                quantitySyncTimers[item.id] = setTimeout(async () => {
+                    try {
+                        await pushItemToGoogleSheets(snapshot, 'update');
+                        const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        const statusElem = document.getElementById('excel-sync-status');
+                        if (statusElem) {
+                            statusElem.className = 'text-[11px] text-emerald-300 block font-medium truncate';
+                            statusElem.textContent = `Cantidad actualizada en Sheets (${hora})`;
+                        }
+                    } catch (err) {
+                        console.error('Error actualizando cantidad en Google Sheets:', err);
+                    }
+                }, 400);
             }
         }
 
@@ -870,7 +894,7 @@
             document.getElementById('confirm-delete-btn').onclick = async () => {
                 if (itemToDeleteIndex !== null) {
                     const deletedItem = items[itemToDeleteIndex];
-                    
+
                     items.splice(itemToDeleteIndex, 1);
                     saveItemsLocally();
                     renderItems();
