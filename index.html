@@ -2,7 +2,12 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Stock Furgoneta">
     <title>Stock Furgoneta</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -10,16 +15,20 @@
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #f8fafc;
+            background-color: #f1f5f9;
             -webkit-tap-highlight-color: transparent;
         }
         .touch-btn {
             touch-action: manipulation;
             user-select: none;
+            min-height: 44px;
+        }
+        input, select {
+            font-size: 16px !important; /* Evita el zoom automático en iOS al enfocar */
         }
     </style>
 </head>
-<body class="min-h-screen pb-16 text-slate-800">
+<body class="min-h-screen pb-24 text-slate-800">
 
     <!-- Input oculto para importar un Excel/CSV existente -->
     <input type="file" id="import-excel-input" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleImportExcelFile(event)">
@@ -28,8 +37,8 @@
     <div id="login-screen" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[100] flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-5 border border-slate-100">
             <div class="text-center space-y-2">
-                <div class="w-14 h-14 bg-indigo-600 text-white rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-indigo-500/30">
-                    <i class="fa-solid fa-truck-ramp-box text-2xl"></i>
+                <div class="w-16 h-16 bg-indigo-600 text-white rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-truck-ramp-box text-3xl"></i>
                 </div>
                 <h2 class="text-xl font-bold text-slate-800">Stock Furgoneta</h2>
                 <p class="text-xs text-slate-500">Introduce tu correo y contraseña para acceder</p>
@@ -37,125 +46,114 @@
 
             <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Correo Electrónico</label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Correo Electrónico</label>
                     <div class="relative">
-                        <i class="fa-solid fa-envelope absolute left-3 top-3 text-slate-400 text-xs"></i>
+                        <i class="fa-solid fa-envelope absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
                         <input type="email" id="login-email" required placeholder="ejemplo@empresa.com" 
-                               class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                               class="w-full pl-10 pr-3 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Contraseña</label>
                     <div class="relative">
-                        <i class="fa-solid fa-key absolute left-3 top-3 text-slate-400 text-xs"></i>
+                        <i class="fa-solid fa-key absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
                         <input type="password" id="login-pass" required placeholder="••••••••" 
-                               class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                               class="w-full pl-10 pr-3 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                 </div>
 
-                <div id="login-error" class="hidden text-xs text-red-600 font-semibold bg-red-50 p-2.5 rounded-lg border border-red-200 text-center">
+                <div id="login-error" class="hidden text-xs text-red-600 font-semibold bg-red-50 p-3 rounded-xl border border-red-200 text-center">
                     Contraseña incorrecta.
                 </div>
 
-                <button type="submit" id="login-submit-btn" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-lg shadow-md transition touch-btn">
+                <button type="submit" id="login-submit-btn" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition touch-btn">
                     Iniciar Sesión / Registrarse
                 </button>
             </form>
         </div>
     </div>
 
-    <!-- Header Principal -->
+    <!-- Header Compacto Móvil -->
     <header class="bg-slate-900 text-white shadow-md sticky top-0 z-40">
-        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between flex-wrap gap-2">
-            <div class="flex items-center space-x-3">
-                <div class="bg-indigo-600 p-2 rounded-xl text-white shadow-md">
-                    <i class="fa-solid fa-truck-ramp-box text-xl"></i>
+        <div class="max-w-3xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-2.5 min-w-0">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white shadow-md shrink-0">
+                    <i class="fa-solid fa-truck-ramp-box text-lg"></i>
                 </div>
-                <div>
-                    <h1 class="font-bold text-base leading-tight">Stock Furgoneta</h1>
-                    <span id="excel-sync-status" class="text-[10px] text-indigo-300 block font-medium">Auto-carga Sheets + guardado local cada 1 min</span>
+                <div class="min-w-0">
+                    <h1 class="font-bold text-base leading-tight truncate">Stock Furgoneta</h1>
+                    <span id="excel-sync-status" class="text-[11px] text-indigo-300 block font-medium truncate">Local cada 1 min + Sheets</span>
                 </div>
             </div>
 
-            <div class="flex items-center space-x-2">
-                <button onclick="triggerImportExcel()" title="Cargar datos desde un Excel existente" class="touch-btn bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg font-semibold text-xs flex items-center space-x-1.5 shadow-md transition">
-                    <i class="fa-solid fa-folder-open text-sm"></i>
-                    <span class="hidden sm:inline">Cargar Excel</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button id="install-app-btn" onclick="installPWA()" title="Instalar app" class="touch-btn bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-2 rounded-xl font-bold text-xs flex items-center space-x-1 shadow">
+                    <i class="fa-solid fa-download"></i>
+                    <span>App</span>
                 </button>
 
-                <button onclick="promptClearAll()" title="Borrar toda la base de datos" class="touch-btn bg-red-800/80 hover:bg-red-700 text-red-100 p-2 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition">
-                    <i class="fa-solid fa-trash-arrow-up text-sm"></i>
-                    <span class="hidden sm:inline">Vaciar Datos</span>
-                </button>
-
-                <button onclick="startExcelSaveNow()" title="Guardar o vincular Excel (.xlsx)" class="touch-btn bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white px-3 py-2 rounded-lg font-semibold text-xs flex items-center space-x-1.5 shadow-md transition">
-                    <i class="fa-solid fa-file-excel text-sm"></i>
-                    <span id="excel-btn-text">Excel (.xlsx)</span>
+                <button onclick="promptClearAll()" title="Vaciar datos" class="touch-btn bg-red-900/70 hover:bg-red-700 text-red-100 px-3 py-2 rounded-xl text-xs font-semibold flex items-center">
+                    <i class="fa-solid fa-trash-arrow-up"></i>
                 </button>
             </div>
         </div>
     </header>
 
-    <main class="max-w-4xl mx-auto px-4 py-4 space-y-4">
+    <main id="top-main" class="max-w-3xl mx-auto px-3.5 py-3 space-y-3.5">
 
-        <!-- Banner Usuario -->
-        <div class="bg-indigo-950 text-indigo-100 rounded-xl p-3.5 shadow-sm border border-indigo-900 flex items-center justify-between gap-3">
-            <div class="flex items-center space-x-3">
-                <div class="w-9 h-9 rounded-lg bg-indigo-600/50 flex items-center justify-center text-indigo-200 font-bold border border-indigo-500/30">
-                    <i class="fa-solid fa-user-gear"></i>
-                </div>
-                <div>
-                    <span class="text-[11px] text-indigo-300 font-semibold uppercase tracking-wider block">Usuario Activo:</span>
-                    <strong id="current-user-name" class="text-sm font-bold text-white truncate max-w-[200px] sm:max-w-xs block">-</strong>
-                </div>
+        <!-- Banner Usuario Compacto -->
+        <div class="bg-indigo-950 text-indigo-100 rounded-2xl px-3.5 py-2.5 shadow-sm border border-indigo-900 flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-2.5 min-w-0">
+                <i class="fa-solid fa-user-gear text-indigo-300 text-base shrink-0"></i>
+                <strong id="current-user-name" class="text-sm font-bold text-white truncate">-</strong>
             </div>
 
-            <button onclick="handleLogout()" class="text-xs text-red-300 hover:text-white bg-red-900/40 border border-red-500/30 px-3 py-1.5 rounded-lg font-medium transition">
-                <i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar Sesión
+            <button onclick="handleLogout()" class="touch-btn text-xs text-red-200 hover:text-white bg-red-900/50 border border-red-500/30 px-3 py-1.5 rounded-xl font-semibold shrink-0">
+                <i class="fa-solid fa-right-from-bracket mr-1"></i>Salir
             </button>
         </div>
 
-        <!-- Formulario -->
-        <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <!-- Formulario en 1 Columna para Pulgar -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
             <form id="item-form" onsubmit="handleFormSubmit(event)" class="space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">1. Cliente</label>
-                        <input type="text" id="cliente" placeholder="Ej: Dia" 
-                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
-                    </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">1. Cliente</label>
+                    <input type="text" id="cliente" placeholder="Ej: Dia" 
+                           class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">2. Producto <span class="text-red-500">*</span></label>
-                        <input type="text" id="producto" required placeholder="Ej: Pantalla BA63" 
-                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
-                    </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">2. Producto <span class="text-red-500">*</span></label>
+                    <input type="text" id="producto" required placeholder="Ej: Pantalla BA63" 
+                           class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                </div>
 
+                <div class="grid grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">3. Cantidad <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">3. Cantidad <span class="text-red-500">*</span></label>
                         <input type="number" id="cantidad" required min="1" value="1" 
-                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                               class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition font-bold">
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">4. Proyecto</label>
-                        <select id="proyecto" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition font-medium text-slate-700">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">4. Proyecto</label>
+                        <select id="proyecto" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition font-semibold text-slate-700">
                             <option value="Retail">Retail</option>
                             <option value="StrongPoint">StrongPoint</option>
                             <option value="Codisys">Codisys</option>
                             <option value="Opalo">Opalo</option>
                         </select>
                     </div>
-
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">5. Nº Serie</label>
-                        <input type="text" id="numSerie" placeholder="Ej: SN-99482-X" 
-                               class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
-                    </div>
                 </div>
 
-                <button type="submit" class="touch-btn w-full bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold py-2.5 rounded-lg text-sm flex items-center justify-center space-x-2 transition shadow">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">5. Nº Serie</label>
+                    <input type="text" id="numSerie" placeholder="Ej: SN-99482-X" 
+                           class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition font-mono">
+                </div>
+
+                <button type="submit" class="touch-btn w-full bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center space-x-2 transition shadow-md">
                     <i class="fa-solid fa-plus text-base"></i>
                     <span>Añadir a Furgoneta</span>
                 </button>
@@ -163,30 +161,46 @@
         </div>
 
         <!-- Buscador -->
-        <div class="space-y-3">
-            <div class="flex items-center gap-2">
-                <div class="relative flex-1">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-                    <input type="text" id="search-input" oninput="renderItems()" onkeydown="if(event.key==='Enter') renderItems()" placeholder="Buscar por producto, cliente, proyecto, nº serie o usuario..." 
-                           class="w-full pl-8 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs">
-                </div>
-                <button type="button" onclick="loadFromGoogleSheets(true)" class="touch-btn bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white px-3.5 py-2 rounded-lg font-bold text-xs shadow-sm transition flex items-center space-x-1.5 shrink-0">
-                    <i class="fa-solid fa-rotate"></i>
-                    <span>ACTUALIZAR</span>
-                </button>
+        <div class="space-y-2.5">
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
+                <input type="text" id="search-input" oninput="renderItems()" onkeydown="if(event.key==='Enter') renderItems()" placeholder="Buscar producto, cliente, serie o usuario..." 
+                       class="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs">
             </div>
 
             <div class="flex items-center justify-between px-1">
-                <span id="item-count" class="text-xs font-semibold text-slate-500">Cargando datos...</span>
+                <span id="item-count" class="text-xs font-bold text-slate-500">Cargando datos...</span>
             </div>
 
-            <div id="items-container" class="space-y-2"></div>
+            <div id="items-container" class="space-y-2.5"></div>
         </div>
     </main>
 
+    <!-- Barra Inferior Fija para Móvil -->
+    <nav class="fixed bottom-0 inset-x-0 bg-slate-900 text-white border-t border-slate-800 z-40 px-2 py-1.5 shadow-lg">
+        <div class="max-w-3xl mx-auto grid grid-cols-4 gap-1.5">
+            <button type="button" onclick="scrollToForm()" class="touch-btn flex flex-col items-center justify-center rounded-xl bg-slate-800 active:bg-slate-700 text-[11px] font-semibold py-1">
+                <i class="fa-solid fa-circle-plus text-indigo-400 text-sm mb-0.5"></i>
+                <span>Nuevo</span>
+            </button>
+            <button type="button" onclick="triggerImportExcel()" class="touch-btn flex flex-col items-center justify-center rounded-xl bg-slate-800 active:bg-slate-700 text-[11px] font-semibold py-1">
+                <i class="fa-solid fa-folder-open text-amber-400 text-sm mb-0.5"></i>
+                <span>Cargar</span>
+            </button>
+            <button type="button" onclick="startExcelSaveNow()" class="touch-btn flex flex-col items-center justify-center rounded-xl bg-emerald-600 active:bg-emerald-700 text-[11px] font-bold py-1">
+                <i class="fa-solid fa-file-excel text-white text-sm mb-0.5"></i>
+                <span id="excel-btn-text">Excel</span>
+            </button>
+            <button type="button" onclick="loadFromGoogleSheets(true)" class="touch-btn flex flex-col items-center justify-center rounded-xl bg-indigo-600 active:bg-indigo-700 text-[11px] font-bold py-1">
+                <i class="fa-solid fa-rotate text-white text-sm mb-0.5"></i>
+                <span>Sincronizar</span>
+            </button>
+        </div>
+    </nav>
+
     <!-- Modales -->
     <div id="delete-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center hidden px-4">
-        <div class="bg-white rounded-xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
+        <div class="bg-white rounded-2xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
             <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-xl">
                 <i class="fa-solid fa-trash-can"></i>
             </div>
@@ -195,14 +209,14 @@
                 <p class="text-xs text-slate-500 mt-1">El elemento se eliminará de Google Sheets.</p>
             </div>
             <div class="flex space-x-2">
-                <button onclick="closeDeleteModal()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Cancelar</button>
-                <button id="confirm-delete-btn" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg">Eliminar</button>
+                <button onclick="closeDeleteModal()" class="touch-btn flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">Cancelar</button>
+                <button id="confirm-delete-btn" class="touch-btn flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl">Eliminar</button>
             </div>
         </div>
     </div>
 
     <div id="clear-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden px-4">
-        <div class="bg-white rounded-xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
+        <div class="bg-white rounded-2xl p-5 max-w-xs w-full shadow-xl text-center space-y-4">
             <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-xl">
                 <i class="fa-solid fa-triangle-exclamation"></i>
             </div>
@@ -211,8 +225,8 @@
                 <p class="text-xs text-slate-500 mt-1">Se borrarán todas las cuentas y productos locales.</p>
             </div>
             <div class="flex space-x-2">
-                <button onclick="closeClearModal()" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Cancelar</button>
-                <button onclick="confirmClearAll()" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg">Vaciar Todo</button>
+                <button onclick="closeClearModal()" class="touch-btn flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">Cancelar</button>
+                <button onclick="confirmClearAll()" class="touch-btn flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl">Vaciar Todo</button>
             </div>
         </div>
     </div>
@@ -229,6 +243,104 @@
         let itemToDeleteIndex = null;
         let excelFileHandle = null;
         let autoSaveTimer = null;
+        let deferredInstallPrompt = null;
+
+        function scrollToForm() {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            const el = document.getElementById('cliente');
+            if (el) setTimeout(() => el.focus(), 250);
+        }
+
+        // --- SOPORTE PWA (ANDROID Y WINDOWS) ---
+        function generateAppIconDataUrl(size) {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#4f46e5';
+            ctx.beginPath();
+            ctx.roundRect(0, 0, size, size, Math.round(size * 0.2));
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `bold ${Math.round(size * 0.42)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('SF', size / 2, size / 2 + Math.round(size * 0.02));
+            return canvas.toDataURL('image/png');
+        }
+
+        function initPWA() {
+            const icon192 = generateAppIconDataUrl(192);
+            const icon512 = generateAppIconDataUrl(512);
+
+            const appleLink = document.createElement('link');
+            appleLink.rel = 'apple-touch-icon';
+            appleLink.href = icon192;
+            document.head.appendChild(appleLink);
+
+            const manifest = {
+                name: 'Stock Furgoneta',
+                short_name: 'Stock Furgo',
+                start_url: window.location.href,
+                scope: './',
+                display: 'standalone',
+                background_color: '#f1f5f9',
+                theme_color: '#0f172a',
+                orientation: 'portrait-primary',
+                icons: [
+                    { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+                    { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+                ]
+            };
+
+            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+            const manifestUrl = URL.createObjectURL(manifestBlob);
+            const manifestLink = document.createElement('link');
+            manifestLink.rel = 'manifest';
+            manifestLink.href = manifestUrl;
+            document.head.appendChild(manifestLink);
+
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+                const swCode = `
+                    const CACHE_NAME = 'stock-furgoneta-v1';
+                    self.addEventListener('install', event => { self.skipWaiting(); });
+                    self.addEventListener('activate', event => { event.waitUntil(self.clients.claim()); });
+                    self.addEventListener('fetch', event => {
+                        if (event.request.method !== 'GET') return;
+                        event.respondWith(
+                            fetch(event.request).then(response => {
+                                const copy = response.clone();
+                                caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {});
+                                return response;
+                            }).catch(() => caches.match(event.request))
+                        );
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(swBlob);
+                navigator.serviceWorker.register(swUrl).catch(() => {});
+            }
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+            });
+
+            window.addEventListener('appinstalled', () => {
+                deferredInstallPrompt = null;
+            });
+        }
+
+        async function installPWA() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice;
+                deferredInstallPrompt = null;
+                return;
+            }
+            alert('Para instalar como app:\n• Android (Chrome): menú (⋮) > "Instalar aplicación" o "Añadir a pantalla de inicio".\n• Windows (Edge/Chrome): menú (⋯ / ⋮) > "Aplicaciones" > "Instalar esta página como aplicación".');
+        }
 
         function isMobileDevice() {
             return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || !('showSaveFilePicker' in window);
@@ -301,6 +413,7 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
+            initPWA();
             checkLoginSession();
             loadItemsLocally();
             renderItems();
@@ -352,7 +465,7 @@
         async function loadFromGoogleSheets(mergeWithLocal = true) {
             if (!GOOGLE_SCRIPT_URL) return;
             const countElem = document.getElementById('item-count');
-            countElem.textContent = "Cargando datos desde Google Sheets...";
+            countElem.textContent = "Cargando desde Google Sheets...";
 
             try {
                 const userParam = encodeURIComponent(currentUser || 'General');
@@ -421,10 +534,10 @@
 
                     const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                     const statusElem = document.getElementById('excel-sync-status');
-                    statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
-                    statusElem.textContent = `Cargados ${loadedItems.length} registros de ${file.name} (${hora})`;
+                    statusElem.className = 'text-[11px] text-emerald-300 block font-medium truncate';
+                    statusElem.textContent = `Cargados ${loadedItems.length} registros (${hora})`;
                 } else {
-                    alert('El archivo seleccionado no contiene filas de productos reconocibles.');
+                    alert('El archivo seleccionado no contiene filas reconocibles.');
                 }
             } catch (err) {
                 console.error('Error al leer el archivo Excel:', err);
@@ -465,7 +578,7 @@
                     } catch (readErr) {}
 
                     await writeExcelToLinkedFile(false);
-                    document.getElementById('excel-btn-text').textContent = 'Guardar Excel';
+                    document.getElementById('excel-btn-text').textContent = 'Guardar';
                     return;
                 } catch (err) {
                     console.warn('Selector de archivo cancelado o no soportado:', err);
@@ -522,9 +635,9 @@
 
                 const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                 const statusElem = document.getElementById('excel-sync-status');
-                statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
+                statusElem.className = 'text-[11px] text-emerald-300 block font-medium truncate';
                 statusElem.textContent = isPeriodic
-                    ? `Excel auto-guardado a las ${hora}`
+                    ? `Excel auto-guardado (${hora})`
                     : `Excel guardado (${hora})`;
             } catch (err) {
                 console.error('Error escribiendo en el archivo Excel local:', err);
@@ -551,8 +664,8 @@
 
                 const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                 const statusElem = document.getElementById('excel-sync-status');
-                statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
-                statusElem.textContent = `Excel exportado a las ${hora} (local cada 1 min)`;
+                statusElem.className = 'text-[11px] text-emerald-300 block font-medium truncate';
+                statusElem.textContent = `Excel listo (${hora}) · Local 1 min`;
             } catch (e) {
                 console.error('Error descargando Excel:', e);
             }
@@ -662,8 +775,8 @@
                 const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                 const statusElem = document.getElementById('excel-sync-status');
                 if (statusElem) {
-                    statusElem.className = 'text-[10px] text-emerald-300 block font-medium';
-                    statusElem.textContent = `Guardado local cada 1 min (${hora})`;
+                    statusElem.className = 'text-[11px] text-emerald-300 block font-medium truncate';
+                    statusElem.textContent = `Guardado local (${hora})`;
                 }
             }
         }
@@ -813,10 +926,10 @@
 
             if (filteredItems.length === 0) {
                 container.innerHTML = `
-                    <div class="bg-white rounded-xl p-8 text-center border border-slate-200 shadow-xs">
+                    <div class="bg-white rounded-2xl p-8 text-center border border-slate-200 shadow-xs">
                         <i class="fa-solid fa-box-open text-3xl text-slate-300 mb-2"></i>
-                        <p class="text-sm text-slate-500 font-medium">No hay productos guardados.</p>
-                        <p class="text-xs text-slate-400 mt-1">Utiliza el formulario superior para añadir nuevos materiales.</p>
+                        <p class="text-sm text-slate-600 font-semibold">No hay productos guardados.</p>
+                        <p class="text-xs text-slate-400 mt-1">Usa el formulario de arriba para añadir material.</p>
                     </div>
                 `;
                 return;
@@ -826,55 +939,48 @@
                 const realIndex = items.indexOf(item);
 
                 return `
-                    <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 hover:border-indigo-200 transition">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
                         <div class="flex items-start justify-between gap-2">
-                            
                             <div class="flex-1 min-w-0">
-                                <div class="flex flex-wrap items-center gap-1.5 mb-1">
-                                    <span class="bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-100 truncate">
-                                        <i class="fa-solid fa-user text-[9px] mr-1"></i>${escapeHtml(item.cliente)}
+                                <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                                    <span class="bg-indigo-50 text-indigo-700 text-[11px] font-bold px-2.5 py-0.5 rounded-lg border border-indigo-100 truncate">
+                                        ${escapeHtml(item.cliente)}
                                     </span>
-                                    <span class="bg-slate-100 text-slate-600 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 truncate flex items-center gap-1">
-                                        <i class="fa-solid fa-truck text-[9px]"></i>${escapeHtml(item.usuario || 'Desconocido')}
+                                    <span class="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border border-slate-200 truncate">
+                                        ${escapeHtml(item.usuario || 'Desconocido')}
                                     </span>
                                 </div>
 
-                                <h3 class="text-sm font-bold text-slate-800 leading-snug truncate">
+                                <h3 class="text-base font-bold text-slate-800 leading-snug break-words">
                                     ${escapeHtml(item.producto)}
                                 </h3>
 
-                                <div class="mt-2 text-xs text-slate-500 space-y-0.5">
-                                    <div class="flex items-center space-x-1.5">
-                                        <i class="fa-solid fa-folder-open text-[10px] text-slate-400 w-3 text-center"></i>
-                                        <span class="truncate">Proyecto: <strong class="text-slate-700">${escapeHtml(item.proyecto)}</strong></span>
-                                    </div>
-                                    <div class="flex items-center space-x-1.5">
-                                        <i class="fa-solid fa-barcode text-[10px] text-slate-400 w-3 text-center"></i>
-                                        <span class="truncate">Nº Serie: <strong class="text-slate-700 font-mono">${escapeHtml(item.numSerie)}</strong></span>
-                                    </div>
+                                <div class="mt-2 text-xs text-slate-600 space-y-1">
+                                    <div>Proyecto: <strong>${escapeHtml(item.proyecto)}</strong></div>
+                                    <div>Nº Serie: <strong class="font-mono">${escapeHtml(item.numSerie)}</strong></div>
                                 </div>
                             </div>
 
-                            <div class="flex flex-col items-end justify-between space-y-3">
-                                <button onclick="promptDelete(${realIndex})" class="text-slate-300 hover:text-red-500 p-1 transition touch-btn">
-                                    <i class="fa-solid fa-trash-can text-sm"></i>
+                            <button onclick="promptDelete(${realIndex})" aria-label="Eliminar producto" class="touch-btn text-slate-400 hover:text-red-600 px-2.5 rounded-xl transition shrink-0">
+                                <i class="fa-solid fa-trash-can text-base"></i>
+                            </button>
+                        </div>
+
+                        <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-500">CANTIDAD</span>
+                            <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200 gap-1">
+                                <button onclick="updateQuantity(${realIndex}, -1)" aria-label="Restar uno" class="touch-btn w-11 bg-white hover:bg-slate-200 text-slate-800 font-bold rounded-lg flex items-center justify-center shadow-xs active:scale-95 transition">
+                                    <i class="fa-solid fa-minus text-sm"></i>
                                 </button>
+                                
+                                <span class="w-11 text-center font-extrabold text-slate-900 text-base">
+                                    ${item.cantidad}
+                                </span>
 
-                                <div class="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200">
-                                    <button onclick="updateQuantity(${realIndex}, -1)" class="touch-btn w-7 h-7 bg-white hover:bg-slate-200 text-slate-700 font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
-                                        <i class="fa-solid fa-minus text-xs"></i>
-                                    </button>
-                                    
-                                    <span class="w-8 text-center font-bold text-slate-800 text-sm">
-                                        ${item.cantidad}
-                                    </span>
-
-                                    <button onclick="updateQuantity(${realIndex}, 1)" class="touch-btn w-7 h-7 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
-                                        <i class="fa-solid fa-plus text-xs"></i>
-                                    </button>
-                                </div>
+                                <button onclick="updateQuantity(${realIndex}, 1)" aria-label="Sumar uno" class="touch-btn w-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg flex items-center justify-center shadow-xs active:scale-95 transition">
+                                    <i class="fa-solid fa-plus text-sm"></i>
+                                </button>
                             </div>
-
                         </div>
                     </div>
                 `;
