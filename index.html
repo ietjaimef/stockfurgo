@@ -55,34 +55,10 @@
                     Contraseña incorrecta.
                 </div>
 
-                <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-lg shadow-md transition touch-btn">
+                <button type="submit" id="login-submit-btn" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-lg shadow-md transition touch-btn">
                     Iniciar Sesión / Registrarse
                 </button>
             </form>
-        </div>
-    </div>
-
-    <!-- Modal Inicial: Vincular Archivo Excel Local -->
-    <div id="excel-setup-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[90] flex items-center justify-center hidden p-4">
-        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4 border border-slate-200">
-            <div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto text-2xl">
-                <i class="fa-solid fa-file-excel"></i>
-            </div>
-            <div>
-                <h3 class="text-lg font-bold text-slate-800">Archivo Excel Local</h3>
-                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                    Elige dónde quieres guardar tu Excel inicial. A partir de ese momento <strong>se actualizará y guardará automáticamente cada minuto</strong> en ese mismo archivo.
-                </p>
-            </div>
-            <div class="space-y-2 pt-1">
-                <button onclick="setupLocalExcelFile()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-2">
-                    <i class="fa-solid fa-floppy-disk"></i>
-                    <span>Crear y Vincular Excel (.xlsx)</span>
-                </button>
-                <button onclick="skipExcelSetup()" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-xs rounded-xl transition">
-                    Continuar sin vincular archivo
-                </button>
-            </div>
         </div>
     </div>
 
@@ -95,7 +71,7 @@
                 </div>
                 <div>
                     <h1 class="font-bold text-base leading-tight">Stock Furgoneta</h1>
-                    <span id="excel-sync-status" class="text-[10px] text-amber-300 block font-medium">Excel local no vinculado</span>
+                    <span id="excel-sync-status" class="text-[10px] text-amber-300 block font-medium">Pulsa "Vincular Excel" para auto-guardar cada min</span>
                 </div>
             </div>
 
@@ -239,11 +215,11 @@
 
         let items = [];
         let currentUser = '';
+        let memoryAccounts = {};
         let itemToDeleteIndex = null;
         let excelFileHandle = null;
         let autoSaveExcelTimer = null;
 
-        // Helpers seguros para storage (evitan fallos si el navegador bloquea storage)
         function safeGetStorage(storage, key, fallback = null) {
             try {
                 const val = storage.getItem(key);
@@ -268,16 +244,46 @@
             } catch (e) {}
         }
 
+        function persistSessionUser(user) {
+            currentUser = user || '';
+            try {
+                window.name = JSON.stringify({
+                    ...(window.name && window.name.startsWith('{') ? JSON.parse(window.name) : {}),
+                    stockfurgoneta_user: currentUser
+                });
+            } catch (e) {
+                window.name = currentUser ? `stockfurgoneta_user:${currentUser}` : '';
+            }
+            if (currentUser) {
+                safeSetStorage(sessionStorage, 'stockfurgoneta_current_user', currentUser);
+                safeSetStorage(localStorage, 'stockfurgoneta_current_user', currentUser);
+            } else {
+                safeRemoveStorage(sessionStorage, 'stockfurgoneta_current_user');
+                safeRemoveStorage(localStorage, 'stockfurgoneta_current_user');
+            }
+        }
+
+        function readSessionUser() {
+            if (currentUser) return currentUser;
+            const fromSession = safeGetStorage(sessionStorage, 'stockfurgoneta_current_user', '');
+            if (fromSession) return fromSession;
+            const fromLocal = safeGetStorage(localStorage, 'stockfurgoneta_current_user', '');
+            if (fromLocal) return fromLocal;
+            try {
+                if (window.name && window.name.startsWith('{')) {
+                    const parsed = JSON.parse(window.name);
+                    if (parsed.stockfurgoneta_user) return parsed.stockfurgoneta_user;
+                } else if (window.name && window.name.startsWith('stockfurgoneta_user:')) {
+                    return window.name.replace('stockfurgoneta_user:', '');
+                }
+            } catch (e) {}
+            return '';
+        }
+
         function setLoginScreenVisible(visible) {
             const loginScreen = document.getElementById('login-screen');
             if (!loginScreen) return;
-            if (visible) {
-                loginScreen.style.display = 'flex';
-                loginScreen.classList.remove('hidden');
-            } else {
-                loginScreen.style.display = 'none';
-                loginScreen.classList.add('hidden');
-            }
+            loginScreen.style.display = visible ? 'flex' : 'none';
         }
 
         window.addEventListener('DOMContentLoaded', () => {
@@ -287,24 +293,11 @@
             startAutoSaveEveryMinute();
             if (currentUser) {
                 loadFromGoogleSheets();
-                promptInitialExcelSetup();
             }
         });
 
         // --- GESTIÓN DE ARCHIVO EXCEL LOCAL (.XLSX) ---
-        function promptInitialExcelSetup() {
-            if (!excelFileHandle) {
-                document.getElementById('excel-setup-modal').classList.remove('hidden');
-            }
-        }
-
-        function skipExcelSetup() {
-            document.getElementById('excel-setup-modal').classList.add('hidden');
-            downloadFallbackExcel();
-        }
-
         async function setupLocalExcelFile() {
-            document.getElementById('excel-setup-modal').classList.add('hidden');
             const today = new Date().toISOString().slice(0, 10);
             const defaultName = `StockFurgoneta_${today}.xlsx`;
 
@@ -450,10 +443,9 @@
 
         // --- AUTENTICACIÓN Y SESIÓN ---
         function checkLoginSession() {
-            currentUser = safeGetStorage(sessionStorage, 'stockfurgoneta_current_user', '')
-                || safeGetStorage(localStorage, 'stockfurgoneta_current_user', '');
-
+            currentUser = readSessionUser();
             if (currentUser) {
+                persistSessionUser(currentUser);
                 setLoginScreenVisible(false);
                 document.getElementById('current-user-name').textContent = currentUser;
             } else {
@@ -462,7 +454,7 @@
         }
 
         function handleLogin(event) {
-            event.preventDefault();
+            if (event) event.preventDefault();
             const emailInput = document.getElementById('login-email').value.trim().toLowerCase();
             const passInput = document.getElementById('login-pass').value;
             const errorElem = document.getElementById('login-error');
@@ -473,13 +465,14 @@
                 return;
             }
 
-            let accounts = {};
+            let accounts = { ...memoryAccounts };
             try {
-                accounts = JSON.parse(safeGetStorage(localStorage, 'stockfurgoneta_accounts', '{}'));
-                if (!accounts || typeof accounts !== 'object') accounts = {};
-            } catch (e) {
-                accounts = {};
-            }
+                const raw = safeGetStorage(localStorage, 'stockfurgoneta_accounts', '{}');
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    accounts = { ...accounts, ...parsed };
+                }
+            } catch (e) {}
 
             if (Object.prototype.hasOwnProperty.call(accounts, emailInput)) {
                 if (accounts[emailInput] === passInput) {
@@ -490,30 +483,26 @@
                 }
             } else {
                 accounts[emailInput] = passInput;
+                memoryAccounts = accounts;
                 safeSetStorage(localStorage, 'stockfurgoneta_accounts', JSON.stringify(accounts));
                 completeLogin(emailInput, errorElem);
             }
         }
 
         function completeLogin(emailInput, errorElem) {
-            currentUser = emailInput;
-            safeSetStorage(sessionStorage, 'stockfurgoneta_current_user', currentUser);
-            safeSetStorage(localStorage, 'stockfurgoneta_current_user', currentUser);
+            persistSessionUser(emailInput);
             errorElem.classList.add('hidden');
             document.getElementById('current-user-name').textContent = currentUser;
             setLoginScreenVisible(false);
             renderItems();
 
             try { loadFromGoogleSheets(); } catch (e) { console.error(e); }
-            try { promptInitialExcelSetup(); } catch (e) { console.error(e); }
         }
 
         function handleLogout() {
-            currentUser = '';
             items = [];
             excelFileHandle = null;
-            safeRemoveStorage(sessionStorage, 'stockfurgoneta_current_user');
-            safeRemoveStorage(localStorage, 'stockfurgoneta_current_user');
+            persistSessionUser('');
             document.getElementById('login-email').value = '';
             document.getElementById('login-pass').value = '';
             setLoginScreenVisible(true);
@@ -536,7 +525,7 @@
         function saveItemsLocally() {
             safeSetStorage(localStorage, 'stockfurgoneta_items', JSON.stringify(items));
             if (currentUser) {
-                safeSetStorage(localStorage, 'stockfurgoneta_current_user', currentUser);
+                persistSessionUser(currentUser);
             }
         }
 
@@ -655,11 +644,10 @@
         function confirmClearAll() {
             safeRemoveStorage(localStorage, 'stockfurgoneta_items');
             safeRemoveStorage(localStorage, 'stockfurgoneta_accounts');
-            safeRemoveStorage(localStorage, 'stockfurgoneta_current_user');
-            safeRemoveStorage(sessionStorage, 'stockfurgoneta_current_user');
+            memoryAccounts = {};
             items = [];
-            currentUser = '';
             excelFileHandle = null;
+            persistSessionUser('');
             closeClearModal();
             checkLoginSession();
             renderItems();
