@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Stock Furgoneta</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Librería SheetJS para generar archivos Excel (.xlsx) reales -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -244,9 +243,47 @@
         let excelFileHandle = null;
         let autoSaveExcelTimer = null;
 
+        // Helpers seguros para storage (evitan fallos si el navegador bloquea storage)
+        function safeGetStorage(storage, key, fallback = null) {
+            try {
+                const val = storage.getItem(key);
+                return val !== null ? val : fallback;
+            } catch (e) {
+                return fallback;
+            }
+        }
+
+        function safeSetStorage(storage, key, value) {
+            try {
+                storage.setItem(key, value);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function safeRemoveStorage(storage, key) {
+            try {
+                storage.removeItem(key);
+            } catch (e) {}
+        }
+
+        function setLoginScreenVisible(visible) {
+            const loginScreen = document.getElementById('login-screen');
+            if (!loginScreen) return;
+            if (visible) {
+                loginScreen.style.display = 'flex';
+                loginScreen.classList.remove('hidden');
+            } else {
+                loginScreen.style.display = 'none';
+                loginScreen.classList.add('hidden');
+            }
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
             checkLoginSession();
             loadItemsLocally();
+            renderItems();
             startAutoSaveEveryMinute();
             if (currentUser) {
                 loadFromGoogleSheets();
@@ -256,7 +293,6 @@
 
         // --- GESTIÓN DE ARCHIVO EXCEL LOCAL (.XLSX) ---
         function promptInitialExcelSetup() {
-            // Al iniciar, muestra el diálogo para crear/vincular el Excel local
             if (!excelFileHandle) {
                 document.getElementById('excel-setup-modal').classList.remove('hidden');
             }
@@ -264,7 +300,6 @@
 
         function skipExcelSetup() {
             document.getElementById('excel-setup-modal').classList.add('hidden');
-            // Como respaldo, descarga un Excel inicial nada más comenzar
             downloadFallbackExcel();
         }
 
@@ -273,7 +308,6 @@
             const today = new Date().toISOString().slice(0, 10);
             const defaultName = `StockFurgoneta_${today}.xlsx`;
 
-            // Si el navegador soporta File System Access API (Chrome/Edge en PC/Android)
             if ('showSaveFilePicker' in window) {
                 try {
                     excelFileHandle = await window.showSaveFilePicker({
@@ -286,7 +320,6 @@
                         }]
                     });
 
-                    // Guardar inmediatamente nada más comenzar
                     await writeExcelToLinkedFile(false);
                     document.getElementById('excel-btn-text').textContent = 'Guardar Excel';
                 } catch (err) {
@@ -296,7 +329,6 @@
                     }
                 }
             } else {
-                // Respaldo para navegadores sin File System Access API (ej. Safari/iOS)
                 downloadFallbackExcel();
             }
         }
@@ -312,12 +344,10 @@
                 'Fecha': item.fecha || ''
             }));
 
-            // Si aún no hay datos, crea la hoja con las cabeceras vacías
             const worksheet = rows.length > 0
                 ? XLSX.utils.json_to_sheet(rows)
                 : XLSX.utils.aoa_to_sheet([['Cliente', 'Producto', 'Cantidad', 'Proyecto', 'Nº Serie', 'Usuario / Furgoneta', 'Fecha']]);
 
-            // Ajustar ancho de columnas
             worksheet['!cols'] = [
                 { wch: 18 },
                 { wch: 30 },
@@ -357,24 +387,29 @@
         }
 
         function downloadFallbackExcel() {
-            const buffer = buildExcelBuffer();
-            const blob = new Blob([buffer], {
-                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-            });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            const today = new Date().toISOString().slice(0, 10);
-            link.href = url;
-            link.download = `StockFurgoneta_${today}.xlsx`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
+            try {
+                if (typeof XLSX === 'undefined') return;
+                const buffer = buildExcelBuffer();
+                const blob = new Blob([buffer], {
+                    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const today = new Date().toISOString().slice(0, 10);
+                link.href = url;
+                link.download = `StockFurgoneta_${today}.xlsx`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
 
-            const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            const statusElem = document.getElementById('excel-sync-status');
-            statusElem.className = 'text-[10px] text-indigo-300 block font-medium';
-            statusElem.textContent = `Excel descargado (${hora})`;
+                const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const statusElem = document.getElementById('excel-sync-status');
+                statusElem.className = 'text-[10px] text-indigo-300 block font-medium';
+                statusElem.textContent = `Excel descargado (${hora})`;
+            } catch (e) {
+                console.error('Error descargando Excel:', e);
+            }
         }
 
         function startAutoSaveEveryMinute() {
@@ -396,6 +431,7 @@
             try {
                 const userParam = encodeURIComponent(currentUser || 'General');
                 const response = await fetch(`${GOOGLE_SCRIPT_URL}?usuario=${userParam}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
                 
                 if (Array.isArray(data)) {
@@ -414,13 +450,14 @@
 
         // --- AUTENTICACIÓN Y SESIÓN ---
         function checkLoginSession() {
-            currentUser = sessionStorage.getItem('stockfurgoneta_current_user') || localStorage.getItem('stockfurgoneta_current_user') || '';
-            const loginScreen = document.getElementById('login-screen');
+            currentUser = safeGetStorage(sessionStorage, 'stockfurgoneta_current_user', '')
+                || safeGetStorage(localStorage, 'stockfurgoneta_current_user', '');
+
             if (currentUser) {
-                loginScreen.classList.add('hidden');
+                setLoginScreenVisible(false);
                 document.getElementById('current-user-name').textContent = currentUser;
             } else {
-                loginScreen.classList.remove('hidden');
+                setLoginScreenVisible(true);
             }
         }
 
@@ -436,9 +473,15 @@
                 return;
             }
 
-            let accounts = JSON.parse(localStorage.getItem('stockfurgoneta_accounts') || '{}');
+            let accounts = {};
+            try {
+                accounts = JSON.parse(safeGetStorage(localStorage, 'stockfurgoneta_accounts', '{}'));
+                if (!accounts || typeof accounts !== 'object') accounts = {};
+            } catch (e) {
+                accounts = {};
+            }
 
-            if (accounts[emailInput]) {
+            if (Object.prototype.hasOwnProperty.call(accounts, emailInput)) {
                 if (accounts[emailInput] === passInput) {
                     completeLogin(emailInput, errorElem);
                 } else {
@@ -447,46 +490,53 @@
                 }
             } else {
                 accounts[emailInput] = passInput;
-                localStorage.setItem('stockfurgoneta_accounts', JSON.stringify(accounts));
+                safeSetStorage(localStorage, 'stockfurgoneta_accounts', JSON.stringify(accounts));
                 completeLogin(emailInput, errorElem);
             }
         }
 
         function completeLogin(emailInput, errorElem) {
             currentUser = emailInput;
-            sessionStorage.setItem('stockfurgoneta_current_user', currentUser);
-            localStorage.setItem('stockfurgoneta_current_user', currentUser);
-            document.getElementById('login-screen').classList.add('hidden');
+            safeSetStorage(sessionStorage, 'stockfurgoneta_current_user', currentUser);
+            safeSetStorage(localStorage, 'stockfurgoneta_current_user', currentUser);
             errorElem.classList.add('hidden');
             document.getElementById('current-user-name').textContent = currentUser;
-            loadFromGoogleSheets();
-            promptInitialExcelSetup();
+            setLoginScreenVisible(false);
+            renderItems();
+
+            try { loadFromGoogleSheets(); } catch (e) { console.error(e); }
+            try { promptInitialExcelSetup(); } catch (e) { console.error(e); }
         }
 
         function handleLogout() {
             currentUser = '';
             items = [];
             excelFileHandle = null;
-            sessionStorage.removeItem('stockfurgoneta_current_user');
-            localStorage.removeItem('stockfurgoneta_current_user');
+            safeRemoveStorage(sessionStorage, 'stockfurgoneta_current_user');
+            safeRemoveStorage(localStorage, 'stockfurgoneta_current_user');
             document.getElementById('login-email').value = '';
             document.getElementById('login-pass').value = '';
-            document.getElementById('login-screen').classList.remove('hidden');
+            setLoginScreenVisible(true);
             renderItems();
         }
 
         // --- SISTEMA LOCAL ---
         function loadItemsLocally() {
-            const stored = localStorage.getItem('stockfurgoneta_items');
+            const stored = safeGetStorage(localStorage, 'stockfurgoneta_items', null);
             if (stored) {
-                try { items = JSON.parse(stored); } catch (e) { items = []; }
+                try {
+                    const parsed = JSON.parse(stored);
+                    items = Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    items = [];
+                }
             }
         }
 
         function saveItemsLocally() {
-            localStorage.setItem('stockfurgoneta_items', JSON.stringify(items));
+            safeSetStorage(localStorage, 'stockfurgoneta_items', JSON.stringify(items));
             if (currentUser) {
-                localStorage.setItem('stockfurgoneta_current_user', currentUser);
+                safeSetStorage(localStorage, 'stockfurgoneta_current_user', currentUser);
             }
         }
 
@@ -603,10 +653,10 @@
         }
 
         function confirmClearAll() {
-            localStorage.removeItem('stockfurgoneta_items');
-            localStorage.removeItem('stockfurgoneta_accounts');
-            localStorage.removeItem('stockfurgoneta_current_user');
-            sessionStorage.removeItem('stockfurgoneta_current_user');
+            safeRemoveStorage(localStorage, 'stockfurgoneta_items');
+            safeRemoveStorage(localStorage, 'stockfurgoneta_accounts');
+            safeRemoveStorage(localStorage, 'stockfurgoneta_current_user');
+            safeRemoveStorage(sessionStorage, 'stockfurgoneta_current_user');
             items = [];
             currentUser = '';
             excelFileHandle = null;
@@ -623,3 +673,95 @@
 
             const filteredItems = items.filter(item => {
                 return (
+                    (item.cliente && String(item.cliente).toLowerCase().includes(searchQuery)) ||
+                    (item.producto && String(item.producto).toLowerCase().includes(searchQuery)) ||
+                    (item.proyecto && String(item.proyecto).toLowerCase().includes(searchQuery)) ||
+                    (item.numSerie && String(item.numSerie).toLowerCase().includes(searchQuery)) ||
+                    (item.usuario && String(item.usuario).toLowerCase().includes(searchQuery))
+                );
+            });
+
+            countElem.textContent = `${filteredItems.length} producto${filteredItems.length === 1 ? '' : 's'}`;
+
+            if (filteredItems.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-xl p-8 text-center border border-slate-200 shadow-xs">
+                        <i class="fa-solid fa-box-open text-3xl text-slate-300 mb-2"></i>
+                        <p class="text-sm text-slate-500 font-medium">No hay productos guardados.</p>
+                        <p class="text-xs text-slate-400 mt-1">Utiliza el formulario superior para añadir nuevos materiales.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filteredItems.map((item) => {
+                const realIndex = items.indexOf(item);
+
+                return `
+                    <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 hover:border-indigo-200 transition">
+                        <div class="flex items-start justify-between gap-2">
+                            
+                            <div class="flex-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                                    <span class="bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-100 truncate">
+                                        <i class="fa-solid fa-user text-[9px] mr-1"></i>${escapeHtml(item.cliente)}
+                                    </span>
+                                    <span class="bg-slate-100 text-slate-600 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 truncate flex items-center gap-1">
+                                        <i class="fa-solid fa-truck text-[9px]"></i>${escapeHtml(item.usuario || 'Desconocido')}
+                                    </span>
+                                </div>
+
+                                <h3 class="text-sm font-bold text-slate-800 leading-snug truncate">
+                                    ${escapeHtml(item.producto)}
+                                </h3>
+
+                                <div class="mt-2 text-xs text-slate-500 space-y-0.5">
+                                    <div class="flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-folder-open text-[10px] text-slate-400 w-3 text-center"></i>
+                                        <span class="truncate">Proyecto: <strong class="text-slate-700">${escapeHtml(item.proyecto)}</strong></span>
+                                    </div>
+                                    <div class="flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-barcode text-[10px] text-slate-400 w-3 text-center"></i>
+                                        <span class="truncate">Nº Serie: <strong class="text-slate-700 font-mono">${escapeHtml(item.numSerie)}</strong></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col items-end justify-between space-y-3">
+                                <button onclick="promptDelete(${realIndex})" class="text-slate-300 hover:text-red-500 p-1 transition touch-btn">
+                                    <i class="fa-solid fa-trash-can text-sm"></i>
+                                </button>
+
+                                <div class="flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200">
+                                    <button onclick="updateQuantity(${realIndex}, -1)" class="touch-btn w-7 h-7 bg-white hover:bg-slate-200 text-slate-700 font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
+                                        <i class="fa-solid fa-minus text-xs"></i>
+                                    </button>
+                                    
+                                    <span class="w-8 text-center font-bold text-slate-800 text-sm">
+                                        ${item.cantidad}
+                                    </span>
+
+                                    <button onclick="updateQuantity(${realIndex}, 1)" class="touch-btn w-7 h-7 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-md flex items-center justify-center shadow-xs active:scale-95 transition">
+                                        <i class="fa-solid fa-plus text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
