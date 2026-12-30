@@ -370,6 +370,63 @@
             } catch (e) {}
         }
 
+        function clearAllCookies() {
+            try {
+                const cookies = document.cookie ? document.cookie.split(';') : [];
+                const hostParts = window.location.hostname.split('.');
+                const domains = [''];
+
+                if (window.location.hostname && window.location.hostname !== 'localhost') {
+                    domains.push(window.location.hostname);
+                    if (hostParts.length >= 2) {
+                        domains.push('.' + hostParts.slice(-2).join('.'));
+                    }
+                }
+
+                const currentPath = window.location.pathname || '/';
+                const parentPath = currentPath.substring(0, currentPath.lastIndexOf('/') + 1) || '/';
+                const paths = ['/', currentPath, parentPath];
+
+                for (const cookie of cookies) {
+                    const eqPos = cookie.indexOf('=');
+                    const name = (eqPos > -1 ? cookie.slice(0, eqPos) : cookie).trim();
+                    if (!name) continue;
+
+                    for (const path of paths) {
+                        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=${path}; SameSite=Lax`;
+                        for (const domain of domains) {
+                            const domainAttr = domain ? `; domain=${domain}` : '';
+                            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; path=${path}${domainAttr}; SameSite=Lax`;
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('No se pudieron limpiar todas las cookies:', e);
+            }
+        }
+
+        async function clearTemporaryCaches() {
+            try {
+                sessionStorage.clear();
+            } catch (e) {}
+
+            safeRemoveStorage(sessionStorage, 'stockfurgoneta_current_user');
+            safeRemoveStorage(localStorage, 'stockfurgoneta_current_user');
+
+            try {
+                window.name = '';
+            } catch (e) {}
+
+            if ('caches' in window) {
+                try {
+                    const cacheNames = await caches.keys();
+                    await Promise.all(cacheNames.map(name => caches.delete(name)));
+                } catch (e) {
+                    console.warn('No se pudieron borrar las cachés del SW:', e);
+                }
+            }
+        }
+
         function persistSessionUser(user) {
             currentUser = user || '';
             try {
@@ -769,11 +826,37 @@
             }
         }
 
-        function handleLogout() {
+        async function handleLogout() {
+            Object.values(quantitySyncTimers).forEach(timerId => clearTimeout(timerId));
+            quantitySyncTimers = {};
+
             excelFileHandle = null;
-            persistSessionUser('');
-            document.getElementById('login-email').value = '';
-            document.getElementById('login-pass').value = '';
+            existingWorkbook = null;
+            memoryAccounts = {};
+            currentUser = '';
+
+            clearAllCookies();
+            await clearTemporaryCaches();
+
+            const excelBtnText = document.getElementById('excel-btn-text');
+            if (excelBtnText) excelBtnText.textContent = 'Excel';
+
+            const statusElem = document.getElementById('excel-sync-status');
+            if (statusElem) {
+                statusElem.className = 'text-[11px] text-indigo-300 block font-medium truncate';
+                statusElem.textContent = 'Sesión cerrada · Temporales borrados';
+            }
+
+            const currentUserName = document.getElementById('current-user-name');
+            if (currentUserName) currentUserName.textContent = '-';
+
+            const loginEmail = document.getElementById('login-email');
+            const loginPass = document.getElementById('login-pass');
+            const loginError = document.getElementById('login-error');
+            if (loginEmail) loginEmail.value = '';
+            if (loginPass) loginPass.value = '';
+            if (loginError) loginError.classList.add('hidden');
+
             setLoginScreenVisible(true);
             renderItems();
         }
@@ -935,14 +1018,16 @@
             document.getElementById('clear-modal').classList.add('hidden');
         }
 
-        function confirmClearAll() {
+        async function confirmClearAll() {
             safeRemoveStorage(localStorage, 'stockfurgoneta_items');
             safeRemoveStorage(localStorage, 'stockfurgoneta_accounts');
             memoryAccounts = {};
             items = [];
             existingWorkbook = null;
             excelFileHandle = null;
-            persistSessionUser('');
+            clearAllCookies();
+            await clearTemporaryCaches();
+            currentUser = '';
             closeClearModal();
             checkLoginSession();
             renderItems();
