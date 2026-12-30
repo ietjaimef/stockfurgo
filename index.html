@@ -191,7 +191,7 @@
                 <i class="fa-solid fa-file-excel text-white text-sm mb-0.5"></i>
                 <span id="excel-btn-text">Excel</span>
             </button>
-            <button type="button" onclick="loadFromGoogleSheets(true)" class="touch-btn flex flex-col items-center justify-center rounded-xl bg-indigo-600 active:bg-indigo-700 text-[11px] font-bold py-1">
+            <button type="button" onclick="loadFromGoogleSheets(false)" class="touch-btn flex flex-col items-center justify-center rounded-xl bg-indigo-600 active:bg-indigo-700 text-[11px] font-bold py-1">
                 <i class="fa-solid fa-rotate text-white text-sm mb-0.5"></i>
                 <span>Sincronizar</span>
             </button>
@@ -245,15 +245,21 @@
         let autoSaveTimer = null;
         let deferredInstallPrompt = null;
         let quantitySyncTimers = {};
+        let loginSessionSeq = 0;
+
+        function normalizeUser(user) {
+            return String(user || '').trim().toLowerCase();
+        }
 
         function getUserItemsStorageKey(user = currentUser) {
-            const normalized = String(user || '').trim().toLowerCase();
+            const normalized = normalizeUser(user);
             return normalized ? `stockfurgoneta_items_${normalized}` : '';
         }
 
         function belongsToCurrentUser(item) {
-            if (!currentUser || !item) return false;
-            return String(item.usuario || '').trim().toLowerCase() === currentUser.trim().toLowerCase();
+            const active = normalizeUser(currentUser);
+            if (!active || !item) return false;
+            return normalizeUser(item.usuario) === active;
         }
 
         function scrollToForm() {
@@ -438,7 +444,7 @@
         }
 
         function persistSessionUser(user) {
-            currentUser = user || '';
+            currentUser = normalizeUser(user);
             try {
                 window.name = JSON.stringify({
                     ...(window.name && window.name.startsWith('{') ? JSON.parse(window.name) : {}),
@@ -457,17 +463,17 @@
         }
 
         function readSessionUser() {
-            if (currentUser) return currentUser;
+            if (currentUser) return normalizeUser(currentUser);
             const fromSession = safeGetStorage(sessionStorage, 'stockfurgoneta_current_user', '');
-            if (fromSession) return fromSession;
+            if (fromSession) return normalizeUser(fromSession);
             const fromLocal = safeGetStorage(localStorage, 'stockfurgoneta_current_user', '');
-            if (fromLocal) return fromLocal;
+            if (fromLocal) return normalizeUser(fromLocal);
             try {
                 if (window.name && window.name.startsWith('{')) {
                     const parsed = JSON.parse(window.name);
-                    if (parsed.stockfurgoneta_user) return parsed.stockfurgoneta_user;
+                    if (parsed.stockfurgoneta_user) return normalizeUser(parsed.stockfurgoneta_user);
                 } else if (window.name && window.name.startsWith('stockfurgoneta_user:')) {
-                    return window.name.replace('stockfurgoneta_user:', '');
+                    return normalizeUser(window.name.replace('stockfurgoneta_user:', ''));
                 }
             } catch (e) {}
             return '';
@@ -486,11 +492,15 @@
             renderItems();
             startAutoSaveEveryMinute();
             if (currentUser) {
-                await loadFromGoogleSheets(true);
+                await loadFromGoogleSheets(false);
             }
         });
 
         function normalizeSheetRow(row, idx) {
+            const rawUser = normalizeUser(
+                row.usuario ?? row.Usuario ?? row['Usuario / Furgoneta'] ?? row.correo ?? row.Correo ?? ''
+            );
+
             return {
                 id: row.id || row.ID || `gs_${idx}_${row.producto || row.Producto || ''}_${row.numSerie || row['Nº Serie'] || ''}`,
                 cliente: String(row.cliente ?? row.Cliente ?? 'General').trim() || 'General',
@@ -498,7 +508,7 @@
                 cantidad: Number(row.cantidad ?? row.Cantidad ?? 0) || 0,
                 proyecto: String(row.proyecto ?? row.Proyecto ?? 'Retail').trim() || 'Retail',
                 numSerie: String(row.numSerie ?? row['Nº Serie'] ?? row['N° Serie'] ?? '-').trim() || '-',
-                usuario: String(row.usuario ?? row.Usuario ?? row['Usuario / Furgoneta'] ?? (currentUser || 'General')).trim(),
+                usuario: rawUser,
                 fecha: String(row.fecha ?? row.Fecha ?? '').trim()
             };
         }
@@ -537,26 +547,32 @@
                 body: JSON.stringify({
                     ...item,
                     action: action,
-                    usuario: item.usuario || currentUser || 'Desconocido'
+                    usuario: normalizeUser(item.usuario) || currentUser || 'desconocido'
                 })
             });
         }
 
-        async function loadFromGoogleSheets(mergeWithLocal = true) {
+        async function loadFromGoogleSheets(mergeWithLocal = false) {
             if (!GOOGLE_SCRIPT_URL || !currentUser) return;
+            const reqSeq = loginSessionSeq;
+            const expectedUser = normalizeUser(currentUser);
             const countElem = document.getElementById('item-count');
-            countElem.textContent = "Cargando desde Google Sheets...";
+            if (countElem) countElem.textContent = "Cargando desde Google Sheets...";
 
             try {
-                const userParam = encodeURIComponent(currentUser);
+                const userParam = encodeURIComponent(expectedUser);
                 const response = await fetch(`${GOOGLE_SCRIPT_URL}?usuario=${userParam}`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
 
+                if (reqSeq !== loginSessionSeq || normalizeUser(currentUser) !== expectedUser) {
+                    return;
+                }
+
                 if (Array.isArray(data)) {
                     const normalized = data
                         .map((r, i) => normalizeSheetRow(r, i))
-                        .filter(r => r.producto !== '' && belongsToCurrentUser(r))
+                        .filter(r => r.producto !== '' && normalizeUser(r.usuario) === expectedUser)
                         .reverse();
 
                     items = mergeWithLocal
@@ -571,7 +587,9 @@
             } catch (error) {
                 console.error('Error cargando de Google Sheets:', error);
             } finally {
-                renderItems();
+                if (reqSeq === loginSessionSeq) {
+                    renderItems();
+                }
             }
         }
 
@@ -598,7 +616,7 @@
 
         async function handleImportExcelFile(event) {
             const file = event.target.files && event.target.files[0];
-            if (!file || typeof XLSX === 'undefined') return;
+            if (!file || typeof XLSX === 'undefined' || !currentUser) return;
 
             try {
                 const arrayBuffer = await file.arrayBuffer();
@@ -625,7 +643,7 @@
                                 console.error('Error subiendo fila a Google Sheets:', syncErr);
                             }
                         }
-                        setTimeout(() => loadFromGoogleSheets(true), 1500);
+                        setTimeout(() => loadFromGoogleSheets(false), 1500);
                     }
 
                     statusElem.className = 'text-[11px] text-emerald-300 block font-medium truncate';
@@ -684,13 +702,13 @@
         function buildExcelBuffer() {
             if (typeof XLSX === 'undefined') return null;
 
-            const rows = items.map(item => ({
+            const rows = items.filter(belongsToCurrentUser).map(item => ({
                 'Cliente': item.cliente || '',
                 'Producto': item.producto || '',
                 'Cantidad': Number(item.cantidad) || 0,
                 'Proyecto': item.proyecto || '',
                 'Nº Serie': item.numSerie || '-',
-                'Usuario / Furgoneta': item.usuario || 'General',
+                'Usuario / Furgoneta': item.usuario || currentUser,
                 'Fecha': item.fecha || ''
             }));
 
@@ -790,7 +808,7 @@
 
         function handleLogin(event) {
             if (event) event.preventDefault();
-            const emailInput = document.getElementById('login-email').value.trim().toLowerCase();
+            const emailInput = normalizeUser(document.getElementById('login-email').value);
             const passInput = document.getElementById('login-pass').value;
             const errorElem = document.getElementById('login-error');
 
@@ -825,6 +843,7 @@
         }
 
         async function completeLogin(emailInput, errorElem) {
+            loginSessionSeq++;
             items = [];
             existingWorkbook = null;
             excelFileHandle = null;
@@ -840,13 +859,14 @@
             renderItems();
 
             try {
-                await loadFromGoogleSheets(true);
+                await loadFromGoogleSheets(false);
             } catch (e) {
                 console.error(e);
             }
         }
 
         async function handleLogout() {
+            loginSessionSeq++;
             Object.values(quantitySyncTimers).forEach(timerId => clearTimeout(timerId));
             quantitySyncTimers = {};
 
@@ -906,7 +926,8 @@
             const key = getUserItemsStorageKey();
             if (!key) return;
 
-            safeSetStorage(localStorage, key, JSON.stringify(items));
+            const userItems = items.filter(belongsToCurrentUser);
+            safeSetStorage(localStorage, key, JSON.stringify(userItems));
             if (currentUser) {
                 persistSessionUser(currentUser);
             }
@@ -959,7 +980,7 @@
             if (GOOGLE_SCRIPT_URL) {
                 try {
                     await pushItemToGoogleSheets(newItem, 'add');
-                    setTimeout(() => loadFromGoogleSheets(true), 1500);
+                    setTimeout(() => loadFromGoogleSheets(false), 1500);
                 } catch (error) {
                     console.error('Error enviando a Google Sheets:', error);
                 }
@@ -968,7 +989,7 @@
 
         function updateQuantity(index, delta) {
             const item = items[index];
-            if (!item) return;
+            if (!item || !belongsToCurrentUser(item)) return;
 
             const current = parseInt(item.cantidad) || 0;
             const updated = current + delta;
@@ -976,7 +997,7 @@
             if (updated < 0) return;
 
             item.cantidad = updated;
-            item.usuario = currentUser || item.usuario || 'Desconocido';
+            item.usuario = currentUser;
             item.fecha = new Date().toLocaleString();
 
             saveItemsLocally();
@@ -1028,7 +1049,7 @@
                                     usuario: currentUser
                                 })
                             });
-                            setTimeout(() => loadFromGoogleSheets(true), 1500);
+                            setTimeout(() => loadFromGoogleSheets(false), 1500);
                         } catch (error) {
                             console.error('Error borrando en Google Sheets:', error);
                         }
@@ -1052,6 +1073,7 @@
         }
 
         async function confirmClearAll() {
+            loginSessionSeq++;
             try {
                 Object.keys(localStorage).forEach(k => {
                     if (k.startsWith('stockfurgoneta_items')) {
